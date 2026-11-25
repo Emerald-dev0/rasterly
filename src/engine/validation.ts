@@ -9,7 +9,7 @@ const hexColor = z
   .regex(/^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/, 'Must be a hex color');
 
 export const renderConfigSchema = z.object({
-  code: z.string().min(1, 'Code must not be empty').max(2_000_000, 'Code exceeds 2MB limit'),
+  code: z.string().max(2_000_000, 'Code exceeds 2MB limit'),
   inputType: inputTypeSchema.default('html'),
   format: formatSchema.default('png'),
   width: z.number().int().min(16).max(8192).default(1200),
@@ -20,7 +20,14 @@ export const renderConfigSchema = z.object({
   backgroundColor: hexColor.default('#ffffff'),
   quality: z.number().int().min(1).max(100).default(90),
   timeoutMs: z.number().int().min(1000).max(120_000).optional(),
-});
+  assetId: z
+    .string()
+    .regex(/^[0-9a-fA-F-]{36}$/, 'Invalid asset id')
+    .optional(),
+}).refine(
+  (data) => data.code.length > 0 || Boolean(data.assetId),
+  { message: 'Code must not be empty unless an assetId is provided', path: ['code'] },
+);
 
 export type RenderConfigInput = z.infer<typeof renderConfigSchema>;
 

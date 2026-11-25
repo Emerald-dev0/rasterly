@@ -24,6 +24,7 @@ It is a small, self-hostable web app plus a reusable rendering engine and a CLI.
 - **Code editor** (CodeMirror 6) with syntax highlighting for HTML, CSS, JSX, TSX and Next.js, sensible starter examples, `⌘/Ctrl+Enter` to render, copy/paste and autocomplete.
 - **Real rendering engine** — determines input type, compiles JSX/TSX/Next.js with esbuild, builds a document, renders in isolated Chromium contexts, waits for fonts/images/first paint (no arbitrary fixed delays), captures, and encodes with Sharp.
 - **Next.js support** — a dedicated `next` input type that understands `next/image`, `next/link`, `next/head`, `next/script`, `next/router`, `next/navigation`, `next/dynamic`, `next/document`, `next/config`, `next/font/google` and `next/font/local`, the `'use client'` directive, tsconfig path aliases (`@/*`, `~/*`), and CSS / CSS-module imports (injected into the render). `next/font/google` families are loaded at render time via Google Fonts.
+- **Asset manager + resolution** — drag-and-drop files, multi-select, whole folders, or a ZIP project; thumbnails, sizes, types, copy/insert reference, remove/replace. Uploaded assets (PNG/JPG/WebP/GIF/SVG, WOFF/WOFF2/TTF/OTF, CSS/JS) are served to Chromium from a controlled local origin, so `./assets/man.png`, `/assets/logo.svg`, CSS `url(...)`, `@font-face` and React `src` all resolve with folder structure, spaces and nested paths preserved. Missing assets are reported, never silently substituted.
 - **Live preview** with zoom (fit / 50% / 100% / 200%), checkerboard for transparency, dimension + size + timing metadata, loading and error states.
 - **Export controls**: format, width/height, scale (1×/2×/3×), background color, transparent background, quality (lossy), full-page capture.
 - **URL-to-image** with SSRF protection (blocks private/internal IPs, non-http(s) protocols, and configurable hosts), navigation timeouts and per-request network guards.
@@ -134,7 +135,18 @@ const result = await renderToImage({
 
 ## HTTP API
 
-`POST /api/render`
+### `POST /api/assets` (multipart/form-data)
+
+Upload assets for a render job. Each file part's **field name is its relative path** (e.g. `assets/man.png`); a single `.zip` part named `archive.zip` is extracted safely (path traversal rejected, no scripts run). An optional `remove` field (JSON array of paths) excludes entries (used by the UI for removal/replacement).
+
+```bash
+curl -s -F "assets/man.png=@./man.png" http://127.0.0.1:8787/api/assets
+# → { "assetId": "…", "entry": { "path": "index.html", "content": "…" }, "assets": [ … ] }
+```
+
+Assets live in an in-memory, job-scoped store keyed by an unguessable `assetId` (TTL-expired, never shared between jobs, never written to the server filesystem).
+
+### `POST /api/render`
 
 ```jsonc
 {
@@ -147,11 +159,12 @@ const result = await renderToImage({
   "fullPage": false,
   "transparent": false,
   "backgroundColor": "#ffffff",
-  "quality": 90
+  "quality": 90,
+  "assetId": "optional-upload-id"
 }
 ```
 
-Returns the image bytes with `Content-Type` set to the image MIME type and an `X-Rasterly-Metadata` header containing JSON metadata. Errors return `{ "error": "<CODE>", "message": "...", "detail": "..." }` with an appropriate status (`400` invalid input, `403` SSRF/disabled, `422` compilation, `504` timeout, `500` other).
+Returns the image bytes with `Content-Type` set to the image MIME type and an `X-Rasterly-Metadata` header containing JSON metadata (including `missingAssets`). Errors return `{ "error": "<CODE>", "message": "...", "detail": "..." }` with an appropriate status (`400` invalid input, `403` SSRF/disabled, `404` expired asset bundle, `422` compilation, `504` timeout, `500` other).
 
 `GET /api/health` → `{ "status": "ok", "version": "1.0.0" }`
 
@@ -163,6 +176,25 @@ curl -s -X POST http://127.0.0.1:8787/api/render \
   -d '{"code":"<h1>Hi</h1>","inputType":"html","format":"png","width":600,"height":300,"scale":1,"fullPage":false,"transparent":false,"backgroundColor":"#ffffff","quality":90}' \
   -o out.png
 ```
+
+### Working with assets
+
+Upload images/fonts (or a ZIP/folder) in the Assets panel, then reference them by their relative paths — Rasterly serves them to the browser automatically:
+
+```html
+<img src="./assets/man.png" alt="Business professional" />
+```
+```css
+.hero { background-image: url("./assets/background.jpg"); }
+```
+```jsx
+<img src="/assets/man.png" alt="Business professional" />
+```
+```css
+@font-face { font-family: "BrandFont"; src: url("./assets/fonts/brand.woff2") format("woff2"); }
+```
+
+Folder structure, relative paths, nested directories and filenames with spaces are preserved. Missing references are listed in the preview footer and in `X-Rasterly-Metadata.missingAssets` — they are never replaced with empty images. Public HTTPS assets keep working as before.
 
 ## Architecture
 
@@ -180,12 +212,17 @@ src/
     screenshot.ts         # navigation, network guard, wait strategy, capture
     image-processor.ts    # Sharp resize / flatten / encode
     ssrf.ts               # URL + DNS validation against private/internal ranges
+    assets.ts             # asset bundle, path normalization, content types, missing detection
     errors.ts             # typed RenderError hierarchy
     render.ts             # renderToImage orchestrator (public API)
     index.ts              # public exports
   server/                 # Express API (Zod validation, static frontend, error mapping)
+    app.ts                # routes: /api/assets (multipart), /api/render
+    asset-store.ts        # job-scoped in-memory asset store (TTL, no disk)
+    multipart.ts          # dependency-free multipart/form-data parser
+    zip.ts                # safe in-memory ZIP extractor (no traversal, no exec)
   frontend/               # React + TS + Tailwind + CodeMirror SPA
-    components/           # Header, SettingsBar, CodeEditor, PreviewPanel
+    components/           # Header, SettingsBar, CodeEditor, PreviewPanel, AssetPanel
     lib/                  # api client + starter examples
   cli/                    # rasterly CLI
 test/                     # unit + integration tests (Vitest)
@@ -224,6 +261,7 @@ Rasterly renders **untrusted** code and URLs, so it is built to contain that ris
 - **Validation** — every request is validated with Zod (types, ranges, hex colors, size). Body size is capped.
 - **Resource limits** — per-job execution timeouts, bounded context concurrency, and bounded waits (no unbounded `networkidle`).
 - **No server file access** — submitted code cannot read the server filesystem; only the CLI reads local files, and only from its own arguments.
+- **Asset isolation** — uploads are stored in memory under an unguessable `assetId` with a TTL, never on disk, and are only reachable by the job that created them. Assets are served to Chromium from a fake local origin (`http://rasterly-assets.local`) via request interception — no server filesystem is exposed. Paths are normalized (traversal, absolute and drive paths neutralized), types allow-listed, and sizes capped. ZIP extraction is in-memory and rejects path traversal; uploaded build scripts are never executed.
 - **Safe rendering** — the document builder escapes `</script>` in injected CSS to prevent premature script termination.
 
 **Limitations you must understand before exposing this publicly:**
@@ -240,7 +278,7 @@ npm run typecheck # tsc --noEmit
 npm run lint      # eslint
 ```
 
-The suite (55 tests) covers HTML/CSS/JSX/TSX/Next.js rendering, PNG/JPEG/WebP export, custom dimensions, scale factors, transparent alpha, full-page capture, Next.js shims/`next/font`/CSS modules, compilation errors, invalid inputs, SSRF blocking and browser-context cleanup. Integration tests drive the real Playwright + Sharp pipeline.
+The suite (82 tests) covers HTML/CSS/JSX/TSX/Next.js rendering; PNG/JPEG/WebP export; custom dimensions, scale, transparency, full-page; asset rendering (nested paths, spaces, CSS backgrounds, SVG, local fonts, JSX refs, missing-asset reporting, duplicate names, cross-job isolation, cleanup); the `/api/assets` upload API (files, ZIP extraction, invalid types, path traversal, unknown asset id); SSRF blocking; and browser-context cleanup. Integration tests drive the real Playwright + Sharp pipeline and the real Express upload/render endpoints.
 
 ## Project status / known limitations
 
@@ -248,6 +286,7 @@ The suite (55 tests) covers HTML/CSS/JSX/TSX/Next.js rendering, PNG/JPEG/WebP ex
 - External fonts/images load only when the network guard permits the host; offline renders fall back to system fonts.
 - `scale` enlarges the captured bitmap (it does not re-render at a higher device pixel ratio), which is ideal for crisp exports but is a resize rather than a true HiDPI re-raster.
 - URL capture is best-effort for dynamic pages; pages requiring interaction will not be scripted.
+- Uploaded fonts are served and awaited via `document.fonts.ready`; a corrupt/unsupported font file will fall back to system fonts (the file is still served, not reported as missing). GIF assets render their first frame. ZIP extraction supports stored/deflate entries and rejects ZIP64 and encrypted archives.
 
 ## Contributing
 

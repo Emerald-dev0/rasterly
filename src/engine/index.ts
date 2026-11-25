@@ -10,6 +10,17 @@ export { processImage, supportsTransparency } from './image-processor.js';
 export { captureScreenshot } from './screenshot.js';
 export { BrowserManager, getBrowserManager, closeSharedBrowser } from './browser.js';
 export { parseRenderConfig, renderConfigSchema } from './validation.js';
+export {
+  createAssetBundle,
+  normalizeAssetPath,
+  findAsset,
+  contentTypeForPath,
+  isAllowedAssetPath,
+  MAX_ASSET_BYTES,
+  MAX_TOTAL_ASSET_BYTES,
+  MAX_ASSET_COUNT,
+} from './assets.js';
+export type { AssetFile, AssetBundle, MissingAssetReport } from './assets.js';
 export { MIME_TYPES, EXTENSIONS } from './types.js';
 export type {
   InputType,

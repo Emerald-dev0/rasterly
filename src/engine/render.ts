@@ -6,6 +6,7 @@ import { processImage } from './image-processor.js';
 import { compileJsx } from './jsx-compiler.js';
 import { captureScreenshot } from './screenshot.js';
 import { validateUrl } from './ssrf.js';
+import type { AssetBundle } from './assets.js';
 import {
   EXTENSIONS,
   MIME_TYPES,
@@ -45,6 +46,8 @@ export interface RenderOptions {
   blockedHosts?: string[];
   /** Default per-render timeout when request omits timeoutMs. */
   defaultTimeoutMs?: number;
+  /** Uploaded assets to make available to the rendered document. */
+  assets?: AssetBundle;
 }
 
 /**
@@ -67,13 +70,14 @@ export async function renderToImage(
     context.setDefaultTimeout(config.timeoutMs);
 
     let screenshot: Buffer;
+    let missing: string[] = [];
 
     if (config.inputType === 'url') {
       const validated = await validateUrl(config.code, {
         allowedHosts: new Set(options.allowedHosts ?? []),
         blockedHosts: new Set(options.blockedHosts ?? []),
       });
-      screenshot = await captureScreenshot(context, {
+      const captured = await captureScreenshot(context, {
         width: config.width,
         height: config.height,
         fullPage: config.fullPage,
@@ -81,6 +85,8 @@ export async function renderToImage(
         transparent: config.transparent,
         url: validated.url.toString(),
       });
+      screenshot = captured.buffer;
+      missing = captured.missing;
     } else {
       let compiled;
       if (config.inputType === 'jsx' || config.inputType === 'tsx' || config.inputType === 'next') {
@@ -90,14 +96,17 @@ export async function renderToImage(
         });
       }
       const { html } = buildDocument(config, compiled);
-      screenshot = await captureScreenshot(context, {
+      const captured = await captureScreenshot(context, {
         width: config.width,
         height: config.height,
         fullPage: config.fullPage,
         timeoutMs: config.timeoutMs,
         transparent: config.transparent,
         html,
+        assets: options.assets,
       });
+      screenshot = captured.buffer;
+      missing = captured.missing;
     }
 
     const processed = await processImage(screenshot, config);
@@ -115,6 +124,7 @@ export async function renderToImage(
         durationMs: Date.now() - started,
         fullPage: config.fullPage,
         transparent: config.transparent,
+        missingAssets: missing,
       },
     };
   } catch (error) {

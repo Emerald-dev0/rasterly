@@ -5,6 +5,7 @@ interface Props {
   result: RenderResponse | null;
   loading: boolean;
   error: string | null;
+  missing?: string[];
   onRender: () => void;
 }
 
@@ -21,7 +22,7 @@ function formatBytes(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 }
 
-export default function PreviewPanel({ result, loading, error, onRender }: Props) {
+export default function PreviewPanel({ result, loading, error, missing, onRender }: Props) {
   const [zoom, setZoom] = useState<number | 'fit'>('fit');
 
   // Keep an object URL in sync with the result blob, revoking the previous one.
@@ -125,10 +126,16 @@ export default function PreviewPanel({ result, loading, error, onRender }: Props
       </div>
 
       <div className="flex h-9 shrink-0 items-center justify-between border-t border-ink-800 px-3 text-[11px] text-ink-500">
-        <span>
-          {meta
-            ? `${meta.durationMs} ms · scale ${meta.scale}×${meta.transparent ? ' · transparent' : ''}`
-            : 'Ready'}
+        <span className="truncate">
+          {missing && missing.length > 0 ? (
+            <span className="text-amber-400">
+              Missing {missing.length} asset{missing.length > 1 ? 's' : ''}: {missing.slice(0, 2).join(', ')}
+            </span>
+          ) : meta ? (
+            `${meta.durationMs} ms · scale ${meta.scale}×${meta.transparent ? ' · transparent' : ''}`
+          ) : (
+            'Ready'
+          )}
         </span>
         <button type="button" className="btn-subtle h-6 px-2 text-[11px]" onClick={onRender}>
           Rerender

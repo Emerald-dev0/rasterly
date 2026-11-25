@@ -1,5 +1,6 @@
 import { useMemo, useEffect } from 'react';
 import CodeMirror from '@uiw/react-codemirror';
+import type { EditorView } from '@codemirror/view';
 import { html } from '@codemirror/lang-html';
 import { css } from '@codemirror/lang-css';
 import { javascript } from '@codemirror/lang-javascript';
@@ -10,6 +11,7 @@ interface Props {
   inputType: InputType;
   onChange: (value: string) => void;
   onRender: () => void;
+  onReady?: (view: EditorView) => void;
 }
 
 function extensionsFor(inputType: InputType) {
@@ -28,7 +30,7 @@ function extensionsFor(inputType: InputType) {
   }
 }
 
-export default function CodeEditor({ value, inputType, onChange, onRender }: Props) {
+export default function CodeEditor({ value, inputType, onChange, onRender, onReady }: Props) {
   const extensions = useMemo(() => extensionsFor(inputType), [inputType]);
 
   useEffect(() => {
@@ -48,6 +50,7 @@ export default function CodeEditor({ value, inputType, onChange, onRender }: Pro
       height="100%"
       extensions={extensions}
       onChange={onChange}
+      onCreateEditor={onReady}
       theme="dark"
       basicSetup={{
         lineNumbers: true,

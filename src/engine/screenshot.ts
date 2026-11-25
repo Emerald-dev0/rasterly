@@ -2,6 +2,7 @@ import type { BrowserContext, Page } from 'playwright';
 import { RenderError } from './errors.js';
 import { isPrivateAddress } from './ssrf.js';
 import { isIP } from 'node:net';
+import { findAsset, collectMissingImages, type AssetBundle } from './assets.js';
 
 export interface CaptureOptions {
   width: number;
@@ -10,13 +11,23 @@ export interface CaptureOptions {
   timeoutMs: number;
   /** Capture with a transparent background (PNG/WebP). */
   transparent?: boolean;
-  /** When set, navigate to this URL instead of using setContent. */
+  /** When set, navigate to this external URL instead of the local document. */
   url?: string;
-  /** HTML to render via setContent when no url is given. */
+  /** HTML to render when no url is given. */
   html?: string;
+  /** Uploaded assets served from a controlled local origin. */
+  assets?: AssetBundle;
+}
+
+export interface CaptureResult {
+  buffer: Buffer;
+  /** Paths referenced by the page that could not be resolved. */
+  missing: string[];
 }
 
 const MAX_SUBRESOURCE_HOSTS = 256;
+/** Fake origin used to resolve relative asset URLs. Never touches the network. */
+export const ASSET_ORIGIN = 'http://rasterly-assets.local';
 
 function isBlockedLiteralHost(hostname: string): boolean {
   const host = hostname.toLowerCase().replace(/^\[|\]$/g, '');
@@ -25,16 +36,10 @@ function isBlockedLiteralHost(hostname: string): boolean {
   return false;
 }
 
-/**
- * Wait for fonts, images and a stable frame without relying on fixed delays.
- */
 async function waitForRenderable(page: Page, timeoutMs: number): Promise<void> {
   await page.evaluate(async () => {
     if (document.fonts && document.fonts.ready) {
-      await Promise.race([
-        document.fonts.ready,
-        new Promise((r) => setTimeout(r, 3000)),
-      ]);
+      await Promise.race([document.fonts.ready, new Promise((r) => setTimeout(r, 3000))]);
     }
     const images = Array.from(document.images);
     await Promise.race([
@@ -45,13 +50,11 @@ async function waitForRenderable(page: Page, timeoutMs: number): Promise<void> {
       ),
       new Promise((r) => setTimeout(r, 3000)),
     ]);
-    // Two animation frames to guarantee layout/paint has settled.
     await new Promise<void>((resolve) =>
       requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
     );
   }).catch(() => undefined);
 
-  // Wait for network to go idle, bounded by the job timeout.
   await page
     .waitForLoadState('networkidle', { timeout: Math.min(timeoutMs, 10_000) })
     .catch(() => undefined);
@@ -60,10 +63,12 @@ async function waitForRenderable(page: Page, timeoutMs: number): Promise<void> {
 export async function captureScreenshot(
   context: BrowserContext,
   options: CaptureOptions,
-): Promise<Buffer> {
+): Promise<CaptureResult> {
   const page = await context.newPage();
   await page.setViewportSize({ width: options.width, height: options.height });
   const seenHosts = new Set<string>();
+  const missing = new Set<string>();
+  const entryPath = options.assets?.entry ?? '/index.html';
 
   // Network guard: block private/internal targets and cap unique hosts.
   await context.route('**/*', async (route) => {
@@ -97,14 +102,53 @@ export async function captureScreenshot(
         waitUntil: 'domcontentloaded',
         timeout: options.timeoutMs,
       });
-    } else if (options.html != null) {
-      await page.setContent(options.html, {
+    } else {
+      // Serve the document + assets from a controlled local origin so relative
+      // and absolute asset URLs resolve without any server filesystem access.
+      await context.route(`${ASSET_ORIGIN}/**`, async (route) => {
+        const request = route.request();
+        let pathname: string;
+        try {
+          pathname = new URL(request.url()).pathname;
+        } catch {
+          return route.abort();
+        }
+        if (pathname === entryPath || pathname === `${entryPath}.html`) {
+          return route.fulfill({
+            status: 200,
+            contentType: 'text/html; charset=utf-8',
+            body: options.html ?? '',
+          });
+        }
+        const asset = options.assets ? findAsset(options.assets, pathname) : undefined;
+        if (asset) {
+          return route.fulfill({
+            status: 200,
+            contentType: asset.contentType,
+            body: Buffer.from(asset.bytes),
+          });
+        }
+        if (!pathname.endsWith('/favicon.ico')) missing.add(pathname);
+        return route.fulfill({ status: 404, contentType: 'text/plain', body: 'Not found' });
+      });
+
+      await page.goto(`${ASSET_ORIGIN}${entryPath}`, {
         waitUntil: 'domcontentloaded',
         timeout: options.timeoutMs,
       });
     }
 
     await waitForRenderable(page, options.timeoutMs);
+
+    const brokenImages = await collectMissingImages(page);
+    for (const src of brokenImages) {
+      if (!src || src.startsWith('data:')) continue;
+      try {
+        missing.add(new URL(src, ASSET_ORIGIN).pathname);
+      } catch {
+        missing.add(src);
+      }
+    }
 
     const buffer = await page.screenshot({
       fullPage: options.fullPage,
@@ -115,7 +159,7 @@ export async function captureScreenshot(
       type: 'png',
     });
 
-    return buffer;
+    return { buffer, missing: Array.from(missing) };
   } catch (error) {
     if (error instanceof RenderError) throw error;
     const message = error instanceof Error ? error.message : String(error);

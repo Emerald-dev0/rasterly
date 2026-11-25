@@ -7,8 +7,17 @@ import type { BrowserManager } from '../engine/browser.js';
 import { renderToImage } from '../engine/render.js';
 import { parseRenderConfig } from '../engine/validation.js';
 import { RenderError } from '../engine/errors.js';
+import {
+  createAssetBundle,
+  normalizeAssetPath,
+  MAX_TOTAL_ASSET_BYTES,
+} from '../engine/assets.js';
+import { AssetStore } from './asset-store.js';
+import { extractZip } from './zip.js';
+import { getBoundary, parseMultipart } from './multipart.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
+const MAX_UPLOAD_BYTES = Math.max(MAX_TOTAL_ASSET_BYTES + 16 * 1024 * 1024, 32 * 1024 * 1024);
 
 function parseBytes(value: string | undefined, fallback: string): string {
   return value && value.trim() ? value.trim() : fallback;
@@ -78,15 +87,112 @@ export interface CreateAppDeps {
   browserManager?: BrowserManager;
 }
 
+function assetKind(contentType: string): 'image' | 'font' | 'other' {
+  if (contentType.startsWith('image/')) return 'image';
+  if (contentType.startsWith('font/')) return 'font';
+  return 'other';
+}
+
 export function createApp(config: ServerConfig, deps: CreateAppDeps = {}) {
   const app = express();
   app.disable('x-powered-by');
   app.use(cors());
   app.use(express.json({ limit: config.maxRequestBytes }));
 
+  const store = new AssetStore();
+
   app.get('/api/health', (_req, res) => {
-    res.json({ status: 'ok', version: '1.0.0' });
+    res.json({ status: 'ok', version: '1.0.0', assets: store.size });
   });
+
+  // Asset upload: multipart/form-data. Each file part's field name is its
+  // relative path (e.g. "assets/man.png"). A single .zip part is extracted.
+  app.post(
+    '/api/assets',
+    express.raw({ type: 'multipart/form-data', limit: MAX_UPLOAD_BYTES }),
+    (req, res, next) => {
+      try {
+        const boundary = getBoundary(req.headers['content-type']);
+        if (!boundary) {
+          return res.status(400).json({ error: 'INVALID_INPUT', message: 'Missing multipart boundary' });
+        }
+        const body = req.body as Buffer;
+        const parts = parseMultipart(body, boundary);
+        if (parts.length === 0) {
+          return res.status(400).json({ error: 'INVALID_INPUT', message: 'No files uploaded' });
+        }
+
+        const entries: { path: string; bytes: Uint8Array }[] = [];
+        let removeSet = new Set<string>();
+        for (const part of parts) {
+          if (part.name === 'remove' && !part.filename) {
+            try {
+              const list = JSON.parse(part.data.toString('utf8')) as string[];
+              removeSet = new Set(list.map((p) => normalizeAssetPath(p)));
+            } catch {
+              /* ignore malformed remove list */
+            }
+            continue;
+          }
+          const filename = part.filename ?? '';
+          if (/\.zip$/i.test(filename)) {
+            let zipEntries;
+            try {
+              zipEntries = extractZip(part.data);
+            } catch (error) {
+              return res.status(400).json({
+                error: 'INVALID_INPUT',
+                message: error instanceof Error ? error.message : 'Invalid ZIP',
+              });
+            }
+            for (const z of zipEntries) entries.push({ path: z.path, bytes: z.data });
+          } else {
+            const path = part.name || filename;
+            entries.push({ path, bytes: part.data });
+          }
+        }
+
+        const filtered = removeSet.size
+          ? entries.filter((e) => !removeSet.has(normalizeAssetPath(e.path)))
+          : entries;
+
+        let bundle;
+        try {
+          bundle = createAssetBundle(filtered);
+        } catch (error) {
+          return next(error);
+        }
+
+        // Pick an entry HTML document (prefer index.html, shallowest first).
+        const htmlFiles = bundle.files
+          .filter((f) => f.contentType === 'text/html')
+          .sort((a, b) => {
+            const ai = a.path.toLowerCase().endsWith('index.html') ? 0 : 1;
+            const bi = b.path.toLowerCase().endsWith('index.html') ? 0 : 1;
+            if (ai !== bi) return ai - bi;
+            return a.path.split('/').length - b.path.split('/').length;
+          });
+        const entryFile = htmlFiles[0];
+        const entry = entryFile
+          ? { path: entryFile.path, content: Buffer.from(entryFile.bytes).toString('utf8') }
+          : undefined;
+
+        const assetId = store.put(bundle);
+        res.json({
+          assetId,
+          entry,
+          assets: bundle.files.map((f) => ({
+            path: f.path,
+            size: f.bytes.length,
+            type: f.contentType,
+            kind: assetKind(f.contentType),
+          })),
+        });
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
 
   app.post('/api/render', async (req, res, next) => {
     const parsed = parseRenderConfig(req.body);
@@ -105,12 +211,24 @@ export function createApp(config: ServerConfig, deps: CreateAppDeps = {}) {
       });
     }
 
+    let assets;
+    if (parsed.data.assetId) {
+      assets = store.get(parsed.data.assetId);
+      if (!assets) {
+        return res.status(404).json({
+          error: 'INVALID_INPUT',
+          message: 'Asset bundle not found or expired; please re-upload',
+        });
+      }
+    }
+
     try {
       const result = await renderToImage(parsed.data, {
         allowedHosts: config.urlAllowedHosts,
         blockedHosts: config.urlBlockedHosts,
         browser: deps.browserManager,
         defaultTimeoutMs: config.renderTimeoutMs,
+        assets,
       });
       res.setHeader('Content-Type', result.mimeType);
       res.setHeader('X-Rasterly-Metadata', JSON.stringify(result.metadata));
@@ -146,9 +264,13 @@ export function createApp(config: ServerConfig, deps: CreateAppDeps = {}) {
                 : 500;
       return res.status(status).json({ error: error.code, message: error.message, detail: error.detail });
     }
+    if (error && typeof error === 'object' && 'type' in error && (error as { type?: string }).type === 'entity.too.large') {
+      return res.status(413).json({ error: 'INVALID_INPUT', message: 'Upload too large' });
+    }
     const message = error instanceof Error ? error.message : 'Internal error';
     res.status(500).json({ error: 'INTERNAL_ERROR', message });
   });
 
+  (app as express.Express & { assetStore?: AssetStore }).assetStore = store;
   return app;
 }

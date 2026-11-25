@@ -27,6 +27,8 @@ export interface RenderMetadata {
   durationMs: number;
   fullPage: boolean;
   transparent: boolean;
+  /** Referenced asset paths that could not be resolved during rendering. */
+  missingAssets?: string[];
 }
 
 export interface RenderResult {
