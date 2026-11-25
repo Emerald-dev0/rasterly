@@ -1,0 +1,295 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Rasterly — Not a Screenshot</title>
+<style>
+  @font-face {
+    font-family: 'Anton';
+    src: url('assets/fonts/anton-latin.woff2') format('woff2');
+    font-weight: 400;
+    font-style: normal;
+    font-display: block;
+  }
+  @font-face {
+    font-family: 'Archivo';
+    src: url('assets/fonts/archivo-latin.woff2') format('woff2');
+    font-weight: 400 700;
+    font-style: normal;
+    font-display: block;
+  }
+  @font-face {
+    font-family: 'JetBrains Mono';
+    src: url('assets/fonts/jetbrains-latin.woff2') format('woff2');
+    font-weight: 400 500;
+    font-style: normal;
+    font-display: block;
+  }
+
+  :root {
+    --paper: #f2efe6;
+    --ink: #101010;
+    --blue: #1f3bff;
+    --vermilion: #ff3b00;
+    --margin: 72px;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  html, body {
+    width: 1080px;
+    height: 1350px;
+    background: #cfc9bb;
+  }
+
+  .artboard {
+    position: relative;
+    width: 1080px;
+    height: 1350px;
+    background: var(--paper);
+    overflow: hidden;
+    color: var(--ink);
+    font-family: 'Archivo', sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* paper grain */
+  .grain {
+    position: absolute;
+    inset: 0;
+    z-index: 40;
+    pointer-events: none;
+    opacity: 0.07;
+    mix-blend-mode: multiply;
+    background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='240' height='240'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='3' stitchTiles='stitch'/><feColorMatrix type='saturate' values='0'/></filter><rect width='100%25' height='100%25' filter='url(%23n)'/></svg>");
+    background-size: 240px 240px;
+  }
+
+  /* crop marks */
+  .crop { position: absolute; z-index: 30; width: 20px; height: 20px; }
+  .crop::before, .crop::after { content: ''; position: absolute; background: var(--ink); }
+  .crop::before { width: 20px; height: 1px; top: 0; left: 0; }
+  .crop::after { width: 1px; height: 20px; top: 0; left: 0; }
+  .crop.tr { top: 28px; right: 28px; transform: rotate(90deg); }
+  .crop.bl { bottom: 28px; left: 28px; transform: rotate(-90deg); }
+  .crop.br { bottom: 28px; right: 28px; transform: rotate(180deg); }
+  .crop.tl { top: 28px; left: 28px; }
+
+  /* header */
+  header {
+    position: absolute;
+    top: 64px; left: var(--margin); right: var(--margin);
+    height: 40px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    z-index: 20;
+  }
+  .brand { display: flex; align-items: center; gap: 10px; }
+  .brand .mark { position: relative; width: 20px; height: 20px; }
+  .brand .mark i { position: absolute; border: 1.5px solid var(--ink); }
+  .brand .mark i:first-child { inset: 0; }
+  .brand .mark i:last-child { inset: 5px; background: var(--blue); border: none; }
+  .brand .name {
+    font-weight: 700; font-size: 17px; letter-spacing: 0.2em;
+  }
+  .header-mid, .header-right {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10.5px; letter-spacing: 0.22em; text-transform: uppercase;
+  }
+  .header-mid { color: rgba(16,16,16,0.55); }
+
+  .rule { position: absolute; left: var(--margin); right: var(--margin); height: 1px; background: var(--ink); opacity: 0.85; z-index: 20; }
+  .rule.top { top: 120px; }
+
+  /* kicker */
+  .kicker {
+    position: absolute; top: 168px; left: var(--margin);
+    display: flex; align-items: center; gap: 12px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 12px; letter-spacing: 0.3em; text-transform: uppercase;
+    z-index: 20;
+  }
+  .kicker .sq { width: 9px; height: 9px; background: var(--blue); }
+
+  /* headline */
+  h1 {
+    position: absolute;
+    top: 206px; left: calc(var(--margin) - 6px);
+    font-family: 'Anton', sans-serif;
+    font-weight: 400;
+    text-transform: uppercase;
+    font-size: 160px;
+    line-height: 0.84;
+    letter-spacing: -0.012em;
+    z-index: 25;
+  }
+  h1 .line { display: block; white-space: nowrap; }
+  h1 .dot { color: var(--vermilion); }
+
+  /* subcopy */
+  .sub {
+    position: absolute;
+    top: 566px; left: var(--margin);
+    width: 330px;
+    font-size: 20px;
+    line-height: 1.42;
+    letter-spacing: -0.005em;
+    color: rgba(16,16,16,0.82);
+    z-index: 25;
+  }
+  .sub b { font-weight: 600; color: var(--ink); }
+
+  .col-rule {
+    position: absolute; top: 500px; bottom: 1120px; left: 396px;
+    width: 1px; background: var(--ink); opacity: 0.25; z-index: 20;
+  }
+
+  /* halftone disc */
+  .disc {
+    position: absolute;
+    top: 498px; right: -168px;
+    width: 820px; height: 820px;
+    z-index: 10;
+  }
+  .disc img { width: 100%; height: 100%; display: block; }
+
+  /* registration cross on the disc */
+  .reg {
+    position: absolute; z-index: 22;
+    width: 74px; height: 74px;
+    left: 690px; top: 742px;
+  }
+  .reg .ring {
+    position: absolute; inset: 0; border: 1.5px solid var(--paper); border-radius: 50%;
+  }
+  .reg .h, .reg .v { position: absolute; background: var(--paper); }
+  .reg .h { height: 1.5px; width: 74px; top: 50%; left: 0; }
+  .reg .v { width: 1.5px; height: 74px; left: 50%; top: 0; }
+  .reg .lbl {
+    position: absolute; left: 84px; top: 26px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10px; letter-spacing: 0.18em; color: var(--paper);
+    white-space: nowrap;
+  }
+
+  .vlabel {
+    position: absolute;
+    right: 34px; top: 520px;
+    transform: rotate(90deg);
+    transform-origin: right top;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10px; letter-spacing: 0.26em; text-transform: uppercase;
+    color: rgba(242,239,230,0.82);
+    z-index: 22;
+  }
+
+  /* bottom band */
+  .band {
+    position: absolute; left: 0; right: 0; bottom: 0; height: 200px;
+    background: var(--paper);
+    border-top: 1px solid var(--ink);
+    z-index: 26;
+  }
+  .band-inner {
+    position: absolute; left: var(--margin); right: var(--margin);
+    top: 26px;
+    display: flex; align-items: flex-start; justify-content: space-between;
+  }
+  .swatches { display: flex; gap: 6px; }
+  .swatches i { width: 30px; height: 30px; display: block; }
+  .formats {
+    margin-top: 18px;
+    font-size: 19px; font-weight: 600; letter-spacing: 0.02em;
+  }
+  .formats span { color: rgba(16,16,16,0.45); font-weight: 400; }
+  .meta {
+    text-align: right;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10.5px; line-height: 1.7; letter-spacing: 0.16em;
+    text-transform: uppercase; color: rgba(16,16,16,0.7);
+  }
+  .meta strong { color: var(--ink); font-weight: 500; }
+
+  .foot {
+    position: absolute; left: var(--margin); right: var(--margin); bottom: 30px;
+    display: flex; align-items: flex-end; justify-content: space-between;
+    z-index: 27;
+  }
+  .foot .tag {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10px; letter-spacing: 0.2em; text-transform: uppercase;
+    color: rgba(16,16,16,0.55);
+  }
+  .foot .big {
+    font-family: 'Anton', sans-serif;
+    font-size: 30px; letter-spacing: 0.01em; text-transform: uppercase;
+  }
+</style>
+</head>
+<body>
+  <div class="artboard">
+    <div class="crop tl"></div><div class="crop tr"></div>
+    <div class="crop bl"></div><div class="crop br"></div>
+
+    <header>
+      <div class="brand">
+        <span class="mark"><i></i><i></i></span>
+        <span class="name">RASTERLY</span>
+      </div>
+      <div class="header-mid">Code &nbsp;→&nbsp; Image</div>
+      <div class="header-right">N° 001 — 2026</div>
+    </header>
+    <div class="rule top"></div>
+
+    <div class="kicker"><span class="sq"></span>HTML · CSS · REACT · JSX · TSX</div>
+
+    <h1>
+      <span class="line">Not a</span>
+      <span class="line">Screenshot<span class="dot">.</span></span>
+    </h1>
+
+    <p class="sub">
+      Designs written in code, <b>rendered in a real browser</b> and exported
+      as true graphics. No cropping. No redrawing.
+    </p>
+
+    <div class="col-rule"></div>
+
+    <div class="disc"><img src="assets/halftone-disc.svg" alt="" /></div>
+
+    <div class="reg">
+      <span class="ring"></span><span class="h"></span><span class="v"></span>
+      <span class="lbl">2× / 2160</span>
+    </div>
+
+    <div class="vlabel">Rendered in Chromium — not captured</div>
+
+    <div class="band">
+      <div class="band-inner">
+        <div>
+          <div class="swatches">
+            <i style="background:#00a6c8"></i>
+            <i style="background:#e0006a"></i>
+            <i style="background:#f5c400"></i>
+            <i style="background:#101010"></i>
+            <i style="background:#1f3bff"></i>
+          </div>
+          <div class="formats">PNG <span>·</span> JPEG <span>·</span> WEBP</div>
+        </div>
+        <div class="meta">
+          <strong>1080 × 1350</strong><br />
+          Scale 1× / 2× / 3×<br />
+          Transparent · Full page
+        </div>
+      </div>
+      <div class="foot">
+        <div class="big">Your code. Now a canvas.</div>
+        <div class="tag">rasterly — open source</div>
+      </div>
+    </div>
+
+    <div class="grain"></div>
+  </div>
+</body>
+</html>
