@@ -6,6 +6,7 @@ import { renderToImage } from '../src/engine/render.js';
 import { BrowserManager } from '../src/engine/browser.js';
 import { createAssetBundle } from '../src/engine/assets.js';
 import { createApp, type ServerConfig } from '../src/server/app.js';
+import { buildAssetForm, renderImage } from '../src/frontend/lib/api.js';
 import type { RenderConfig } from '../src/engine/types.js';
 
 let manager: BrowserManager;
@@ -221,5 +222,68 @@ describe('asset upload API', () => {
       }),
     });
     expect(res.status).toBe(404);
+  });
+
+  describe('UI/API boundary (real client form + render client)', () => {
+    const withBase = async (fn: () => Promise<void>) => {
+      const realFetch = globalThis.fetch;
+      globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) =>
+        realFetch(
+          typeof input === 'string' && input.startsWith('/') ? `${base}${input}` : input,
+          init,
+        )) as typeof fetch;
+      try {
+        await fn();
+      } finally {
+        globalThis.fetch = realFetch;
+      }
+    };
+
+    const render = (code: string, assetId: string) =>
+      renderImage({
+        code,
+        inputType: 'html',
+        assetId,
+        format: 'png',
+        width: 400,
+        height: 300,
+        scale: 1,
+        fullPage: false,
+        transparent: false,
+        backgroundColor: '#ffffff',
+        quality: 90,
+      });
+
+    it('resolves ./assets SVG refs when files were added without folder context', async () => {
+      await withBase(async () => {
+        const form = buildAssetForm({
+          files: [
+            new File([new Uint8Array(svg)], 'logo.svg', { type: 'image/svg+xml' }),
+            new File([new Uint8Array(svg)], 'illustration.svg', { type: 'image/svg+xml' }),
+          ],
+          zip: null,
+          remove: [],
+        });
+        const up = await fetch(`${base}/api/assets`, { method: 'POST', body: form });
+        const { assetId } = (await up.json()) as { assetId: string };
+        const res = await render(
+          '<img src="./assets/logo.svg"><img src="./assets/illustration.svg">',
+          assetId,
+        );
+        expect(res.metadata.missingAssets ?? []).toHaveLength(0);
+      });
+    });
+
+    it('resolves folder-style uploads with exact relative paths', async () => {
+      await withBase(async () => {
+        const logo = new File([new Uint8Array(svg)], 'logo.svg', { type: 'image/svg+xml' });
+        Object.defineProperty(logo, 'webkitRelativePath', { value: 'assets/logo.svg' });
+        const form = buildAssetForm({ files: [logo], zip: null, remove: [] });
+        const up = await fetch(`${base}/api/assets`, { method: 'POST', body: form });
+        const { assetId } = (await up.json()) as { assetId: string };
+        const res = await render('<img src="./assets/logo.svg">', assetId);
+        expect(res.metadata.missingAssets ?? []).toHaveLength(0);
+      });
+    });
   });
 });

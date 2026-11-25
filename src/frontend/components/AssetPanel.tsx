@@ -12,6 +12,45 @@ interface Props {
   onInsert: (text: string) => void;
 }
 
+interface DropEntry {
+  isFile: boolean;
+  isDirectory: boolean;
+  name: string;
+  file?: (cb: (f: File) => void, err?: (e: unknown) => void) => void;
+  createReader?: () => { readEntries: (cb: (entries: DropEntry[]) => void) => void };
+}
+
+async function collectDroppedFiles(dt: DataTransfer): Promise<File[]> {
+  const items = Array.from(dt.items ?? []);
+  const entries = items
+    .map((i) =>
+      (i as DataTransferItem & { webkitGetAsEntry?: () => DropEntry | null }).webkitGetAsEntry?.(),
+    )
+    .filter((e): e is NonNullable<typeof e> => e != null) as DropEntry[];
+  if (entries.length === 0) return Array.from(dt.files);
+
+  const out: File[] = [];
+  const walk = async (entry: DropEntry, prefix: string): Promise<void> => {
+    if (entry.isFile && entry.file) {
+      const file = await new Promise<File>((resolve, reject) => entry.file!(resolve, reject));
+      Object.defineProperty(file, '__rasterlyPath', {
+        value: `${prefix}${entry.name}`,
+        configurable: true,
+      });
+      out.push(file);
+    } else if (entry.isDirectory && entry.createReader) {
+      const reader = entry.createReader();
+      let batch: DropEntry[];
+      do {
+        batch = await new Promise<DropEntry[]>((resolve) => reader.readEntries(resolve));
+        for (const child of batch) await walk(child, `${prefix}${entry.name}/`);
+      } while (batch.length > 0);
+    }
+  };
+  for (const entry of entries) await walk(entry, '');
+  return out;
+}
+
 function formatSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
@@ -69,7 +108,9 @@ export default function AssetPanel({
         continue;
       }
       const path =
-        (file as File & { webkitRelativePath?: string }).webkitRelativePath || file.name;
+        (file as File & { webkitRelativePath?: string; __rasterlyPath?: string }).__rasterlyPath ||
+        (file as File & { webkitRelativePath?: string }).webkitRelativePath ||
+        file.name;
       nextFiles.set(path, file);
       setRemoved((prev) => {
         if (!prev.has(path)) return prev;
@@ -184,10 +225,13 @@ export default function AssetPanel({
           setDragging(true);
         }}
         onDragLeave={() => setDragging(false)}
-        onDrop={(e) => {
+        onDrop={async (e) => {
           e.preventDefault();
           setDragging(false);
-          if (e.dataTransfer.files.length > 0) addFiles(e.dataTransfer.files);
+          if (e.dataTransfer.files.length > 0 || e.dataTransfer.items.length > 0) {
+            const dropped = await collectDroppedFiles(e.dataTransfer);
+            if (dropped.length > 0) addFiles(dropped);
+          }
         }}
       >
         {uploading && (

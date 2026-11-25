@@ -81,4 +81,25 @@ describe('findAsset', () => {
     expect(findAsset(b, 'assets/man.png')?.path).toBe('assets/man.png');
     expect(findAsset(b, '/assets/missing.png')).toBeUndefined();
   });
+
+  it('falls back to a unique basename when the folder prefix is absent', () => {
+    const b = createAssetBundle([{ path: 'logo.svg', bytes: Uint8Array.from([1]) }]);
+    expect(findAsset(b, '/assets/logo.svg')?.path).toBe('logo.svg');
+  });
+
+  it('prefers an exact match over the basename fallback', () => {
+    const b = createAssetBundle([
+      { path: 'assets/logo.svg', bytes: Uint8Array.from([1]) },
+      { path: 'other/logo.svg', bytes: Uint8Array.from([2]) },
+    ]);
+    expect(findAsset(b, '/assets/logo.svg')?.path).toBe('assets/logo.svg');
+  });
+
+  it('stays unresolved for ambiguous duplicate basenames', () => {
+    const b = createAssetBundle([
+      { path: 'a/logo.svg', bytes: Uint8Array.from([1]) },
+      { path: 'b/logo.svg', bytes: Uint8Array.from([2]) },
+    ]);
+    expect(findAsset(b, '/assets/logo.svg')).toBeUndefined();
+  });
 });

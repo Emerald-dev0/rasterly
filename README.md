@@ -194,7 +194,7 @@ Upload images/fonts (or a ZIP/folder) in the Assets panel, then reference them b
 @font-face { font-family: "BrandFont"; src: url("./assets/fonts/brand.woff2") format("woff2"); }
 ```
 
-Folder structure, relative paths, nested directories and filenames with spaces are preserved. Missing references are listed in the preview footer and in `X-Rasterly-Metadata.missingAssets` — they are never replaced with empty images. Public HTTPS assets keep working as before.
+Folder structure, relative paths, nested directories and filenames with spaces are preserved. References resolve by exact relative path first; if an asset was added without its folder prefix (e.g. individual files), a **unique** basename match is used, so `./assets/logo.svg` still resolves to an uploaded `logo.svg`. Ambiguous duplicate basenames stay unresolved. Missing references are listed in the preview footer and in `X-Rasterly-Metadata.missingAssets` — they are never replaced with empty images. Public HTTPS assets keep working as before.
 
 ## Architecture
 

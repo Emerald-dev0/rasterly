@@ -129,14 +129,32 @@ export function createAssetBundle(
 
 /** Look up an asset by request pathname ("/assets/x.png" -> "assets/x.png"). */
 export function findAsset(bundle: AssetBundle, pathname: string): AssetFile | undefined {
-  let p = pathname;
+  let decoded = pathname;
   try {
-    p = decodeURIComponent(p);
+    decoded = decodeURIComponent(pathname);
   } catch {
     /* keep raw */
   }
-  const normalized = normalizeAssetPath(p);
-  return bundle.files.find((f) => f.path === normalized);
+  let normalized: string;
+  try {
+    normalized = normalizeAssetPath(decoded);
+  } catch {
+    return undefined;
+  }
+
+  // 1. Exact relative-path match (preserves folder structure).
+  const exact = bundle.files.find((f) => f.path === normalized);
+  if (exact) return exact;
+
+  // 2. Deterministic fallback: a unique asset with the same basename.
+  //    This reconciles uploads that lost their folder prefix (e.g. files added
+  //    individually) with references that include one ("./assets/logo.svg").
+  //    Ambiguous basenames stay unresolved so genuinely missing assets are
+  //    still reported rather than silently substituted.
+  const base = normalized.split('/').pop();
+  if (!base) return undefined;
+  const matches = bundle.files.filter((f) => f.path.split('/').pop() === base);
+  return matches.length === 1 ? matches[0] : undefined;
 }
 
 export interface MissingAssetReport {

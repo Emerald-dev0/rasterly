@@ -60,20 +60,25 @@ export function makeFilename(format: string): string {
   return `rasterly-${stamp}.${ext}`;
 }
 
+/** Build the multipart body the UI sends. Field name = relative path. */
+export function buildAssetForm(input: AssetUploadInput): FormData {
+  const form = new FormData();
+  for (const file of input.files) {
+    const path = (file as File & { webkitRelativePath?: string }).webkitRelativePath || file.name;
+    form.append(path, file, path);
+  }
+  if (input.zip) form.append('archive.zip', input.zip, input.zip.name);
+  if (input.remove.length > 0) form.append('remove', JSON.stringify(input.remove));
+  return form;
+}
+
 /** Upload assets (individual files and/or a single ZIP) with progress. */
 export function uploadAssets(
   input: AssetUploadInput,
   onProgress?: (percent: number) => void,
 ): Promise<AssetUploadResult> {
   return new Promise((resolve, reject) => {
-    const form = new FormData();
-    for (const file of input.files) {
-      const path = (file as File & { webkitRelativePath?: string }).webkitRelativePath || file.name;
-      form.append(path, file, path);
-    }
-    if (input.zip) form.append('archive.zip', input.zip, input.zip.name);
-    if (input.remove.length > 0) form.append('remove', JSON.stringify(input.remove));
-
+    const form = buildAssetForm(input);
     const xhr = new XMLHttpRequest();
     xhr.open('POST', '/api/assets');
     xhr.upload.onprogress = (e) => {
