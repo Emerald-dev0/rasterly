@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import sharp from 'sharp';
 import { renderToImage } from '../src/engine/render.js';
 import { BrowserManager } from '../src/engine/browser.js';
 
@@ -122,6 +123,26 @@ describe('canvas sizing', () => {
     );
     expect(r.metadata.width).toBe(1080);
     expect(r.metadata.height).toBe(1440);
+  });
+
+  it('renders referenced-but-unembedded common fonts without clipping', async () => {
+    const r = await renderToImage(
+      {
+        ...base,
+        code: '<div style="width:1080px;height:300px;overflow:hidden;background:#ffffff"><div style="font:400 262px/1 Anton;letter-spacing:-3px;white-space:nowrap;color:#000000">DECEMBER</div></div>',
+        width: 1200,
+        height: 800,
+        fullPage: true,
+      },
+      { browser: manager },
+    );
+    const { data, info } = await sharp(r.buffer).raw().toBuffer({ resolveWithObject: true });
+    const w = info.width;
+    const c = info.channels;
+    const i = (150 * w + (w - 1)) * c;
+    expect(r.metadata.width).toBe(1080);
+    // Right edge must be the white background, not clipped black text.
+    expect(data[i]).toBeGreaterThan(240);
   });
 
   it('full-page captures absolutely positioned artwork beyond the container', async () => {

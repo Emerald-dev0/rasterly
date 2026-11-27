@@ -3,6 +3,7 @@ import { RenderError } from './errors.js';
 import { isPrivateAddress } from './ssrf.js';
 import { isIP } from 'node:net';
 import { findAsset, collectMissingImages, type AssetBundle } from './assets.js';
+import { installFonts } from './fonts.js';
 
 export interface CaptureOptions {
   width: number;
@@ -137,6 +138,10 @@ export async function captureScreenshot(
         timeout: options.timeoutMs,
       });
     }
+
+    // Make referenced-but-not-embedded common fonts (and uploaded fonts)
+    // available so text does not fall back to a wider face and overflow.
+    await installFonts(page, options.assets, options.url ? undefined : ASSET_ORIGIN);
 
     await waitForRenderable(page, options.timeoutMs);
 

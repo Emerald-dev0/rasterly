@@ -196,6 +196,10 @@ Upload images/fonts (or a ZIP/folder) in the Assets panel, then reference them b
 
 Folder structure, relative paths, nested directories and filenames with spaces are preserved. References resolve by exact relative path first; if an asset was added without its folder prefix (e.g. individual files), a **unique** basename match is used, so `./assets/logo.svg` still resolves to an uploaded `logo.svg`. Ambiguous duplicate basenames stay unresolved. Missing references are listed in the preview footer and in `X-Rasterly-Metadata.missingAssets` — they are never replaced with empty images. Public HTTPS assets keep working as before.
 
+## Fonts
+
+Designs often reference common faces (`font-family: Anton`, `Inter`, …) without embedding them. Headless Chromium has no system fonts, so text would fall back to a wider face and overflow/clip. Rasterly bundles **Anton, Inter and JetBrains Mono** (SIL OFL) and registers them in the render page only when the document does not already declare that family; uploaded font assets are also registered by filename. This keeps headlines and labels faithful without overriding a design’s own `@font-face`.
+
 ## Canvas sizing
 
 The engine no longer forces the configured width/height onto `body`/`#root`, so a design’s own dimensions win.
