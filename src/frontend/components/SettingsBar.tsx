@@ -135,7 +135,9 @@ export default function SettingsBar({ settings, onChange, onRender, onExport, re
             min={16}
             max={8192}
             className="field w-[74px]"
-            value={settings.height}
+            value={settings.fullPage ? '' : settings.height}
+            placeholder={settings.fullPage ? 'Auto' : ''}
+            disabled={settings.fullPage}
             onChange={(e) => onChange({ height: clampInt(e.target.value, 16, 8192, settings.height) })}
             aria-label="Height"
           />

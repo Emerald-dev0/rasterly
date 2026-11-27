@@ -196,6 +196,13 @@ Upload images/fonts (or a ZIP/folder) in the Assets panel, then reference them b
 
 Folder structure, relative paths, nested directories and filenames with spaces are preserved. References resolve by exact relative path first; if an asset was added without its folder prefix (e.g. individual files), a **unique** basename match is used, so `./assets/logo.svg` still resolves to an uploaded `logo.svg`. Ambiguous duplicate basenames stay unresolved. Missing references are listed in the preview footer and in `X-Rasterly-Metadata.missingAssets` — they are never replaced with empty images. Public HTTPS assets keep working as before.
 
+## Canvas sizing
+
+The engine no longer forces the configured width/height onto `body`/`#root`, so a design’s own dimensions win.
+
+- **Custom size** (full-page off): the output is exactly the configured `width × height`; the design is laid out in that canvas.
+- **Full page** (full-page on): the viewport is measured from the actual content box and resized to it before capture, so a 1080 × 1440 design inside a 1200-wide config exports as **1080 × 1440** with no white strip, and short content produces no trailing whitespace. The toolbar shows height as **Auto** in full-page mode, and the preview metadata always reports the real output dimensions.
+
 ## Architecture
 
 The rendering engine is fully decoupled from the frontend and lives in `src/engine`.
@@ -278,7 +285,7 @@ npm run typecheck # tsc --noEmit
 npm run lint      # eslint
 ```
 
-The suite (82 tests) covers HTML/CSS/JSX/TSX/Next.js rendering; PNG/JPEG/WebP export; custom dimensions, scale, transparency, full-page; asset rendering (nested paths, spaces, CSS backgrounds, SVG, local fonts, JSX refs, missing-asset reporting, duplicate names, cross-job isolation, cleanup); the `/api/assets` upload API (files, ZIP extraction, invalid types, path traversal, unknown asset id); SSRF blocking; and browser-context cleanup. Integration tests drive the real Playwright + Sharp pipeline and the real Express upload/render endpoints.
+The suite (93 tests) covers HTML/CSS/JSX/TSX/Next.js rendering; PNG/JPEG/WebP export; custom dimensions, scale, transparency, full-page; asset rendering (nested paths, spaces, CSS backgrounds, SVG, local fonts, JSX refs, missing-asset reporting, duplicate names, cross-job isolation, cleanup); the `/api/assets` upload API (files, ZIP extraction, invalid types, path traversal, unknown asset id); SSRF blocking; and browser-context cleanup. Integration tests drive the real Playwright + Sharp pipeline and the real Express upload/render endpoints.
 
 ## Project status / known limitations
 

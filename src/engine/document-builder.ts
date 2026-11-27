@@ -18,19 +18,14 @@ function escapeCloseScript(code: string): string {
 
 function baseStyle(config: NormalizedRenderConfig): string {
   const bg = config.transparent ? 'transparent' : config.backgroundColor;
+  // Do NOT force a width/height on body or the root: the design's own
+  // dimensions must win. The background is painted on html+body so custom-size
+  // captures still fill the canvas.
   return `
     html, body {
       margin: 0;
       padding: 0;
       background: ${bg};
-    }
-    body {
-      width: ${config.width}px;
-      min-height: ${config.height}px;
-    }
-    #rasterly-root {
-      width: ${config.width}px;
-      min-height: ${config.height}px;
     }
   `;
 }

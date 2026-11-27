@@ -140,6 +140,37 @@ export async function captureScreenshot(
 
     await waitForRenderable(page, options.timeoutMs);
 
+    // Full-page local documents: size the viewport to the actual content box so
+    // the capture matches the design's own dimensions (no imposed width, no
+    // trailing whitespace). External URL captures keep the configured viewport.
+    if (options.fullPage && !options.url) {
+      const m = await page.evaluate(() => {
+        const b = document.body.getBoundingClientRect();
+        let right = 0;
+        let bottom = 0;
+        for (const el of Array.from(document.body.querySelectorAll('*'))) {
+          const r = el.getBoundingClientRect();
+          if (r.width <= 0 || r.height <= 0) continue;
+          if (r.right > right) right = r.right;
+          if (r.bottom > bottom) bottom = r.bottom;
+        }
+        return {
+          right: right || b.width,
+          bottom: bottom || b.height,
+          vw: window.innerWidth,
+          vh: window.innerHeight,
+        };
+      });
+      const clamp = (n: number, fallback: number) =>
+        Math.max(16, Math.min(8192, Math.round(n) || fallback));
+      const targetW = clamp(m.right || options.width, options.width);
+      const targetH = clamp(m.bottom || options.height, options.height);
+      if (targetW !== m.vw || targetH !== m.vh) {
+        await page.setViewportSize({ width: targetW, height: targetH });
+        await page.waitForTimeout(50);
+      }
+    }
+
     const brokenImages = await collectMissingImages(page);
     for (const src of brokenImages) {
       if (!src || src.startsWith('data:')) continue;
