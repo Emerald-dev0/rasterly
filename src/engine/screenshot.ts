@@ -140,12 +140,13 @@ export async function captureScreenshot(
 
     await waitForRenderable(page, options.timeoutMs);
 
-    // Full-page local documents: size the viewport to the actual content box so
-    // the capture matches the design's own dimensions (no imposed width, no
-    // trailing whitespace). External URL captures keep the configured viewport.
+    // Full-page local documents: keep the configured height (so vh-based and
+    // fixed layouts do not reflow vertically) but size the width to the actual
+    // content box, so a narrower design is not padded and wider artwork is not
+    // cut at the viewport edge. captureBeyondViewport/fullPage then captures the
+    // full scrollable height.
     if (options.fullPage && !options.url) {
       const m = await page.evaluate(() => {
-        const b = document.body.getBoundingClientRect();
         let right = 0;
         let bottom = 0;
         for (const el of Array.from(document.body.querySelectorAll('*'))) {
@@ -154,18 +155,16 @@ export async function captureScreenshot(
           if (r.right > right) right = r.right;
           if (r.bottom > bottom) bottom = r.bottom;
         }
-        return {
-          right: right || b.width,
-          bottom: bottom || b.height,
-          vw: window.innerWidth,
-          vh: window.innerHeight,
-        };
+        const b = document.body.getBoundingClientRect();
+        return { right: right || b.width, bottom: bottom || b.height };
       });
-      const clamp = (n: number, fallback: number) =>
-        Math.max(16, Math.min(8192, Math.round(n) || fallback));
-      const targetW = clamp(m.right || options.width, options.width);
-      const targetH = clamp(m.bottom || options.height, options.height);
-      if (targetW !== m.vw || targetH !== m.vh) {
+      const targetW = Math.max(16, Math.min(8192, Math.round(m.right) || options.width));
+      const current = page.viewportSize();
+      if (current && (current.width !== targetW || m.bottom < current.height)) {
+        const targetH =
+          m.bottom > 0 && m.bottom < current.height
+            ? Math.max(16, Math.round(m.bottom))
+            : current.height;
         await page.setViewportSize({ width: targetW, height: targetH });
         await page.waitForTimeout(50);
       }

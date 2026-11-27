@@ -78,4 +78,33 @@ describe('canvas sizing', () => {
     expect(r.metadata.width).toBe(1080);
     expect(r.metadata.height).toBe(1440);
   });
+
+  it('full-page captures artwork that overflows via transform', async () => {
+    const r = await renderToImage(
+      {
+        ...base,
+        code: '<div style="width:1080px;height:1200px;background:#eee;position:relative"><div style="position:absolute;left:0;top:0;width:1080px;height:300px;background:#5b8cff;transform:translateX(200px)"></div></div>',
+        width: 1200,
+        height: 800,
+        fullPage: true,
+      },
+      { browser: manager },
+    );
+    expect(r.metadata.width).toBe(1280);
+    expect(r.metadata.height).toBe(1200);
+  });
+
+  it('full-page captures absolutely positioned artwork beyond the container', async () => {
+    const r = await renderToImage(
+      {
+        ...base,
+        code: '<div style="width:1080px;height:1200px;background:#eee;position:relative"><div style="position:absolute;left:1000px;top:0;width:400px;height:300px;background:#5b8cff"></div></div>',
+        width: 1200,
+        height: 800,
+        fullPage: true,
+      },
+      { browser: manager },
+    );
+    expect(r.metadata.width).toBe(1400);
+  });
 });
