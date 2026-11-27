@@ -94,6 +94,21 @@ describe('canvas sizing', () => {
     expect(r.metadata.height).toBe(1200);
   });
 
+  it('full-page ignores invisible layout wrappers that inflate scroll width', async () => {
+    const r = await renderToImage(
+      {
+        ...base,
+        code: '<div style="width:1427px;height:1440px"><div style="width:1080px;height:1440px;background:#5b8cff"><div style="width:300px;height:200px;background:#ff3b00"></div></div></div>',
+        width: 1200,
+        height: 800,
+        fullPage: true,
+      },
+      { browser: manager },
+    );
+    expect(r.metadata.width).toBe(1080);
+    expect(r.metadata.height).toBe(1440);
+  });
+
   it('full-page captures absolutely positioned artwork beyond the container', async () => {
     const r = await renderToImage(
       {

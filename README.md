@@ -201,7 +201,7 @@ Folder structure, relative paths, nested directories and filenames with spaces a
 The engine no longer forces the configured width/height onto `body`/`#root`, so a design’s own dimensions win.
 
 - **Custom size** (full-page off): the output is exactly the configured `width × height`; the design is laid out in that canvas.
-- **Full page** (full-page on): the layout height is left at the configured value (so `vh`/fixed layouts do not reflow vertically) while the **width is sized to the actual content box** — a 1080 × 1440 design inside a 1200-wide config exports as **1080 × 1440** with no white strip, and content shorter than the viewport has its height reduced so there is no trailing blank. Overflowing artwork (transforms, absolute positioning, wide SVGs, fixed elements) is captured in full because the capture uses the full scrollable page rather than a viewport-sized clip. The toolbar shows height as **Auto** in full-page mode, and the preview metadata always reports the real output dimensions.
+- **Full page** (full-page on): the capture is sized to the **painted content box** — elements that actually paint (backgrounds, borders, media, text) — so invisible layout wrappers that inflate `scrollWidth` do not add whitespace, while real overflowing artwork (transforms, absolute/fixed, wide SVGs) is preserved. A 1080 × 1440 design inside a 1200-wide config exports as **1080 × 1440** with no white strip; content shorter than the viewport has its height reduced. The toolbar shows height as **Auto** in full-page mode, and the preview metadata always reports the real output dimensions.
 
 ## Architecture
 

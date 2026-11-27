@@ -145,11 +145,35 @@ export async function captureScreenshot(
     // content box, so a narrower design is not padded and wider artwork is not
     // cut at the viewport edge. captureBeyondViewport/fullPage then captures the
     // full scrollable height.
+    let localClip: { x: number; y: number; width: number; height: number } | undefined;
     if (options.fullPage && !options.url) {
       const m = await page.evaluate(() => {
         let right = 0;
         let bottom = 0;
-        for (const el of Array.from(document.body.querySelectorAll('*'))) {
+        const els = Array.from(document.body.querySelectorAll('*'));
+        for (const el of els) {
+          const cs = getComputedStyle(el);
+          if (cs.display === 'none' || cs.visibility === 'hidden' || cs.visibility === 'collapse') continue;
+          const op = parseFloat(cs.opacity);
+          if (!Number.isNaN(op) && op <= 0.05) continue;
+          const bg = cs.backgroundColor;
+          const hasBg = bg && bg !== 'transparent' && !/rgba\([^)]*,\s*0\)$/.test(bg);
+          const hasBgImage = cs.backgroundImage && cs.backgroundImage !== 'none';
+          const hasBorder =
+            cs.borderTopWidth !== '0px' ||
+            cs.borderRightWidth !== '0px' ||
+            cs.borderBottomWidth !== '0px' ||
+            cs.borderLeftWidth !== '0px';
+          const tag = el.tagName;
+          const isMedia = tag === 'IMG' || tag === 'SVG' || tag === 'CANVAS' || tag === 'VIDEO';
+          let hasText = false;
+          for (const n of Array.from(el.childNodes)) {
+            if (n.nodeType === 3 && n.textContent && n.textContent.trim()) {
+              hasText = true;
+              break;
+            }
+          }
+          if (!hasBg && !hasBgImage && !hasBorder && !isMedia && !hasText) continue;
           const r = el.getBoundingClientRect();
           if (r.width <= 0 || r.height <= 0) continue;
           if (r.right > right) right = r.right;
@@ -158,16 +182,16 @@ export async function captureScreenshot(
         const b = document.body.getBoundingClientRect();
         return { right: right || b.width, bottom: bottom || b.height };
       });
-      const targetW = Math.max(16, Math.min(8192, Math.round(m.right) || options.width));
+      const clamp = (n: number, fallback: number) =>
+        Math.max(16, Math.min(8192, Math.round(n) || fallback));
+      const w = clamp(m.right, options.width);
+      const h = clamp(m.bottom, options.height);
       const current = page.viewportSize();
-      if (current && (current.width !== targetW || m.bottom < current.height)) {
-        const targetH =
-          m.bottom > 0 && m.bottom < current.height
-            ? Math.max(16, Math.round(m.bottom))
-            : current.height;
-        await page.setViewportSize({ width: targetW, height: targetH });
+      if (!current || current.width !== w || current.height !== h) {
+        await page.setViewportSize({ width: w, height: h });
         await page.waitForTimeout(50);
       }
+      localClip = { x: 0, y: 0, width: w, height: h };
     }
 
     const brokenImages = await collectMissingImages(page);
@@ -181,11 +205,13 @@ export async function captureScreenshot(
     }
 
     const buffer = await page.screenshot({
-      fullPage: options.fullPage,
+      fullPage: options.fullPage && !localClip,
       omitBackground: options.transparent ?? false,
-      clip: options.fullPage
-        ? undefined
-        : { x: 0, y: 0, width: options.width, height: options.height },
+      clip:
+        localClip ??
+        (options.fullPage
+          ? undefined
+          : { x: 0, y: 0, width: options.width, height: options.height }),
       type: 'png',
     });
 
