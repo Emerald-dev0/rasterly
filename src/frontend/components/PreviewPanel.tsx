@@ -36,6 +36,11 @@ export default function PreviewPanel({ result, loading, error, missing, onRender
     };
   }, [objectUrl]);
 
+  // Reset to Fit whenever a new render arrives so the artboard is never clipped.
+  useEffect(() => {
+    setZoom('fit');
+  }, [result]);
+
   const meta = result?.metadata;
 
   return (
