@@ -174,8 +174,32 @@ export async function captureScreenshot(
             }
           }
           if (!hasBg && !hasBgImage && !hasBorder && !isMedia && !hasText) continue;
-          const r = el.getBoundingClientRect();
-          if (r.width <= 0 || r.height <= 0) continue;
+          let r: { left: number; right: number; top: number; bottom: number } = el.getBoundingClientRect();
+          if (r.right - r.left <= 0 || r.bottom - r.top <= 0) continue;
+          // Respect ancestor clipping (overflow hidden/clip/auto/scroll): an
+          // element that paints outside a clipping ancestor is not visible
+          // there, so it must not expand the canvas. Fixed elements escape.
+          if (cs.position !== 'fixed') {
+            let p = el.parentElement;
+            let hidden = false;
+            while (p) {
+              const pcs = getComputedStyle(p);
+              if (pcs.overflowX !== 'visible' || pcs.overflowY !== 'visible') {
+                const pr = p.getBoundingClientRect();
+                const left = Math.max(r.left, pr.left);
+                const right = Math.min(r.right, pr.right);
+                const top = Math.max(r.top, pr.top);
+                const bottom = Math.min(r.bottom, pr.bottom);
+                if (right <= left || bottom <= top) {
+                  hidden = true;
+                  break;
+                }
+                r = { left, right, top, bottom };
+              }
+              p = p.parentElement;
+            }
+            if (hidden) continue;
+          }
           if (r.right > right) right = r.right;
           if (r.bottom > bottom) bottom = r.bottom;
         }
