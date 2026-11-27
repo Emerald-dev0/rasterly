@@ -61,7 +61,7 @@ export function loadConfig(env = process.env): ServerConfig {
   return {
     port: Number(env.PORT ?? 8787),
     host: env.HOST ?? '127.0.0.1',
-    maxRequestBytes: parseBytes(env.MAX_REQUEST_BYTES, '2mb'),
+    maxRequestBytes: parseBytes(env.MAX_REQUEST_BYTES, '12mb'),
     enableUrlCapture: (env.ENABLE_URL_CAPTURE ?? 'true') !== 'false',
     urlAllowedHosts: (env.URL_ALLOWED_HOSTS ?? '')
       .split(',')
@@ -265,7 +265,10 @@ export function createApp(config: ServerConfig, deps: CreateAppDeps = {}) {
       return res.status(status).json({ error: error.code, message: error.message, detail: error.detail });
     }
     if (error && typeof error === 'object' && 'type' in error && (error as { type?: string }).type === 'entity.too.large') {
-      return res.status(413).json({ error: 'INVALID_INPUT', message: 'Upload too large' });
+      return res.status(413).json({
+        error: 'INVALID_INPUT',
+        message: 'Payload too large (raise MAX_REQUEST_BYTES for larger embedded assets)',
+      });
     }
     const message = error instanceof Error ? error.message : 'Internal error';
     res.status(500).json({ error: 'INTERNAL_ERROR', message });

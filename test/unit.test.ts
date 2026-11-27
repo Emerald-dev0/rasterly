@@ -44,6 +44,11 @@ describe('parseRenderConfig', () => {
   it('rejects invalid background color', () => {
     expect(parseRenderConfig({ code: 'x', backgroundColor: 'red' }).success).toBe(false);
   });
+
+  it('accepts large embedded-asset documents (3MB)', () => {
+    const big = '<div>' + 'x'.repeat(3_000_000) + '</div>';
+    expect(parseRenderConfig({ code: big }).success).toBe(true);
+  });
 });
 
 describe('detectInputType', () => {

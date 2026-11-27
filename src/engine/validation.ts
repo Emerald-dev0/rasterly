@@ -9,7 +9,7 @@ const hexColor = z
   .regex(/^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/, 'Must be a hex color');
 
 export const renderConfigSchema = z.object({
-  code: z.string().max(2_000_000, 'Code exceeds 2MB limit'),
+  code: z.string().max(12_000_000, 'Code exceeds 12MB limit'),
   inputType: inputTypeSchema.default('html'),
   format: formatSchema.default('png'),
   width: z.number().int().min(16).max(8192).default(1200),
