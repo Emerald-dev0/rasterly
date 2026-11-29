@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState } from 'react';
 import type { AssetMeta, AssetUploadInput } from '../types';
 import { motionFrame, motionVideo, type MotionProjectPayload } from '../lib/api';
+import AudioTransport from './AudioTransport';
 
 interface Props {
   assets: AssetMeta[];
@@ -162,6 +163,7 @@ export default function MotionPanel({
         <span className="truncate text-[11px] text-ink-400">{audioPath ?? 'No audio'}</span>
       </div>
       <canvas ref={canvas} width={600} height={48} className="mt-1 h-12 w-full rounded bg-ink-950" />
+      {assetId && audioPath && <AudioTransport assetId={assetId} assetPath={audioPath} />}
 
       <textarea
         className="field mt-2 h-20 resize-none font-mono text-[11px]"

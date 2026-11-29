@@ -11,6 +11,7 @@ export { captureScreenshot } from './screenshot.js';
 export { BrowserManager, getBrowserManager, closeSharedBrowser } from './browser.js';
 export { parseRenderConfig, renderConfigSchema, videoConfigSchema } from './validation.js';
 export { renderToVideo } from './video.js';
+export * from './audio/index.js';
 export {
   renderMotionFrame,
   renderMotionVideo,

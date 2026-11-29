@@ -10,6 +10,7 @@ import { parseRenderConfig, videoConfigSchema } from '../engine/validation.js';
 import { motionFrameRequestSchema, motionVideoRequestSchema } from '../engine/motion/schema.js';
 import { renderMotionFrame } from '../engine/motion/frame.js';
 import { renderMotionVideo } from '../engine/motion/video.js';
+import { findAsset } from '../engine/assets.js';
 import { RenderError } from '../engine/errors.js';
 import {
   createAssetBundle,
@@ -198,6 +199,22 @@ export function createApp(config: ServerConfig, deps: CreateAppDeps = {}) {
       }
     },
   );
+
+  app.get('/api/assets/:assetId/file', (req, res) => {
+    const bundle = store.get(req.params.assetId);
+    if (!bundle) return res.status(404).json({ error: 'INVALID_INPUT', message: 'Asset bundle not found or expired' });
+    const requested = String(req.query.path ?? '');
+    let asset;
+    try {
+      asset = findAsset(bundle, requested);
+    } catch {
+      return res.status(400).json({ error: 'INVALID_INPUT', message: 'Invalid asset path' });
+    }
+    if (!asset) return res.status(404).json({ error: 'INVALID_INPUT', message: 'Asset not found' });
+    res.setHeader('Content-Type', asset.contentType);
+    res.setHeader('Cache-Control', 'private, max-age=3600');
+    res.send(Buffer.from(asset.bytes));
+  });
 
   app.post('/api/render', async (req, res, next) => {
     const parsed = parseRenderConfig(req.body);

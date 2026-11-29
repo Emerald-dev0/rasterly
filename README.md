@@ -237,6 +237,10 @@ API:
 
 The Motion panel in the UI exposes audio, waveform, lyrics, frame preview and MP4 render.
 
+## Audio Engine (A1 foundation)
+
+Independent subsystem in `src/engine/audio/` (model, waveform, decode cache, transport). A1 provides the serializable project model (48 kHz stereo default), bounded decode caching, play/pause/seek transport, and waveform peaks; assets are served from the existing job-scoped store via `GET /api/assets/:assetId/file?path=…`. The Motion panel shows a compact transport + waveform. Non-destructive: source assets are never modified. Mixing/effects/offline export come in later phases.
+
 ## Architecture
 
 The rendering engine is fully decoupled from the frontend and lives in `src/engine`.
