@@ -26,7 +26,7 @@ describe('loadConfig', () => {
     const config = loadConfig({});
     expect(config.port).toBe(8787);
     expect(config.host).toBe('127.0.0.1');
-    expect(config.maxRequestBytes).toBe('2mb');
+    expect(config.maxRequestBytes).toBe('12mb');
     expect(config.enableUrlCapture).toBe(true);
     expect(config.renderTimeoutMs).toBe(30_000);
     expect(config.renderConcurrency).toBe(4);
