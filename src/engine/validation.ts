@@ -31,6 +31,22 @@ export const renderConfigSchema = z.object({
 
 export type RenderConfigInput = z.infer<typeof renderConfigSchema>;
 
+export const videoConfigSchema = z.object({
+  code: z.string().max(12_000_000),
+  inputType: inputTypeSchema.default('html'),
+  format: z.enum(['mp4', 'webm']).default('mp4'),
+  width: z.number().int().min(16).max(8192).default(1080),
+  height: z.number().int().min(16).max(8192).default(1920),
+  fps: z.number().int().min(1).max(60).default(30),
+  durationMs: z.number().int().min(100).max(120_000).default(3000),
+  mode: z.enum(['deterministic', 'realtime']).default('deterministic'),
+  fullPage: z.boolean().default(false),
+  transparent: z.boolean().default(false),
+  backgroundColor: hexColor.default('#ffffff'),
+  timeoutMs: z.number().int().min(1000).max(120_000).optional(),
+  assetId: z.string().regex(/^[0-9a-fA-F-]{36}$/, 'Invalid asset id').optional(),
+});
+
 export function parseRenderConfig(input: unknown) {
   const result = renderConfigSchema.safeParse(input);
   if (!result.success) {

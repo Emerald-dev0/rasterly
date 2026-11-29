@@ -2,7 +2,7 @@
 import { parseArgs } from 'node:util';
 import { readFile, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
-import { renderToImage, RenderError, closeSharedBrowser } from '../engine/index.js';
+import { renderToImage, renderToVideo, RenderError, closeSharedBrowser } from '../engine/index.js';
 import type { InputType, OutputFormat, RenderConfig } from '../engine/index.js';
 
 const HELP = `
@@ -43,6 +43,10 @@ function parse(argv: string[]) {
       'full-page': { type: 'boolean', default: false },
       quality: { type: 'string', short: 'q' },
       timeout: { type: 'string' },
+      video: { type: 'boolean', default: false },
+      fps: { type: 'string' },
+      duration: { type: 'string' },
+      mode: { type: 'string' },
       stdin: { type: 'boolean', default: false },
       help: { type: 'boolean', short: 'h', default: false },
     },
@@ -97,14 +101,32 @@ async function main() {
   };
 
   try {
-    const result = await renderToImage(config);
-    const ext = result.extension;
-    const out = values.output ?? `rasterly.${ext}`;
-    await writeFile(resolve(out), result.buffer);
-    console.log(
-      `Rendered ${result.metadata.width}x${result.metadata.height} ${result.mimeType} ` +
-        `(${result.metadata.bytes} bytes) -> ${out}`,
-    );
+    if (values.video) {
+      const result = await renderToVideo({
+        code,
+        inputType: config.inputType,
+        format: (values.format === 'webm' ? 'webm' : 'mp4') as 'mp4' | 'webm',
+        width: config.width,
+        height: config.height,
+        fps: Number(values.fps ?? 30),
+        durationMs: Number(values.duration ?? 3000),
+        mode: (values.mode === 'realtime' ? 'realtime' : 'deterministic') as 'deterministic' | 'realtime',
+        backgroundColor: config.backgroundColor,
+        timeoutMs: config.timeoutMs,
+      });
+      const out = values.output ?? `rasterly.${result.extension}`;
+      await writeFile(resolve(out), result.buffer);
+      console.log(`Rendered ${result.metadata.frames} frames ${result.mimeType} -> ${out}`);
+    } else {
+      const result = await renderToImage(config);
+      const ext = result.extension;
+      const out = values.output ?? `rasterly.${ext}`;
+      await writeFile(resolve(out), result.buffer);
+      console.log(
+        `Rendered ${result.metadata.width}x${result.metadata.height} ${result.mimeType} ` +
+          `(${result.metadata.bytes} bytes) -> ${out}`,
+      );
+    }
   } catch (error) {
     if (error instanceof RenderError) {
       console.error(`Error [${error.code}]: ${error.message}`);

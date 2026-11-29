@@ -48,14 +48,19 @@ export class BrowserManager {
     return this.launching;
   }
 
-  async createContext(): Promise<BrowserContext> {
+  async createContext(options: {
+    recordVideo?: { dir: string; size: { width: number; height: number } };
+  } = {}): Promise<BrowserContext> {
     if (this.activeContexts >= this.maxContexts) {
       throw new RenderError('BROWSER_ERROR', 'Render concurrency limit reached, try again shortly');
     }
     const browser = await this.getBrowser();
     this.activeContexts += 1;
     try {
-      return await browser.newContext({ deviceScaleFactor: 1 });
+      return await browser.newContext({
+        deviceScaleFactor: 1,
+        recordVideo: options.recordVideo,
+      });
     } catch (error) {
       this.activeContexts -= 1;
       throw error;

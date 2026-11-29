@@ -9,7 +9,16 @@ export { validateUrl, isPrivateAddress } from './ssrf.js';
 export { processImage, supportsTransparency } from './image-processor.js';
 export { captureScreenshot } from './screenshot.js';
 export { BrowserManager, getBrowserManager, closeSharedBrowser } from './browser.js';
-export { parseRenderConfig, renderConfigSchema } from './validation.js';
+export { parseRenderConfig, renderConfigSchema, videoConfigSchema } from './validation.js';
+export { renderToVideo } from './video.js';
+export type {
+  VideoConfig,
+  VideoResult,
+  VideoMetadata,
+  VideoOptions,
+  VideoFormat,
+  CaptureMode,
+} from './video.js';
 export {
   createAssetBundle,
   normalizeAssetPath,

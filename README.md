@@ -207,6 +207,20 @@ The engine no longer forces the configured width/height onto `body`/`#root`, so 
 - **Custom size** (full-page off): the output is exactly the configured `width × height`; the design is laid out in that canvas.
 - **Full page** (full-page on): the capture is sized to the **visible painted content box** — elements that actually paint (backgrounds, borders, media, text), clipped by ancestor `overflow` — so an illustration that extends past an `overflow:hidden` frame does not add phantom width, while real overflowing artwork (transforms, absolute/fixed, wide SVGs) is preserved. A 1080 × 1440 design inside a 1200-wide config exports as **1080 × 1440** with no white strip; content shorter than the viewport has its height reduced. The toolbar shows height as **Auto** in full-page mode, and the preview metadata always reports the real output dimensions.
 
+## Video export (HTML/CSS animation → MP4)
+
+`renderToVideo({ code, inputType, format, width, height, fps, durationMs, mode })` renders an animation and encodes it with ffmpeg (system `ffmpeg`, or `FFMPEG_PATH`).
+
+- **deterministic** (default): pauses CSS/Web Animations and steps `currentTime` + the page clock one frame at a time, then encodes — exact timing, no dropped frames.
+- **realtime**: Playwright records the page, then converts WebM → MP4 (fallback for JS/canvas-heavy pages).
+- Formats: `mp4` (H.264, `yuv420p`, fast-start) and `webm` (VP9).
+
+```bash
+npx tsx src/cli/index.ts anim.html --video --fps 30 --duration 3000 -o anim.mp4
+```
+
+API: `POST /api/video` (same asset model as `/api/render`, plus `fps`, `durationMs`, `mode`). Requires `ffmpeg` on the host.
+
 ## Architecture
 
 The rendering engine is fully decoupled from the frontend and lives in `src/engine`.

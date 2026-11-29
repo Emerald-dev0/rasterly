@@ -5,7 +5,8 @@ import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { BrowserManager } from '../engine/browser.js';
 import { renderToImage } from '../engine/render.js';
-import { parseRenderConfig } from '../engine/validation.js';
+import { renderToVideo } from '../engine/video.js';
+import { parseRenderConfig, videoConfigSchema } from '../engine/validation.js';
 import { RenderError } from '../engine/errors.js';
 import {
   createAssetBundle,
@@ -230,6 +231,33 @@ export function createApp(config: ServerConfig, deps: CreateAppDeps = {}) {
         defaultTimeoutMs: config.renderTimeoutMs,
         assets,
       });
+      res.setHeader('Content-Type', result.mimeType);
+      res.setHeader('X-Rasterly-Metadata', JSON.stringify(result.metadata));
+      res.setHeader('Cache-Control', 'no-store');
+      res.send(result.buffer);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.post('/api/video', async (req, res, next) => {
+    const parsed = videoConfigSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({
+        error: 'INVALID_INPUT',
+        message: 'Request validation failed',
+        issues: parsed.error.issues.map((i) => ({ path: i.path.join('.'), message: i.message })),
+      });
+    }
+    let assets;
+    if (parsed.data.assetId) {
+      assets = store.get(parsed.data.assetId);
+      if (!assets) {
+        return res.status(404).json({ error: 'INVALID_INPUT', message: 'Asset bundle not found or expired' });
+      }
+    }
+    try {
+      const result = await renderToVideo(parsed.data, { assets });
       res.setHeader('Content-Type', result.mimeType);
       res.setHeader('X-Rasterly-Metadata', JSON.stringify(result.metadata));
       res.setHeader('Cache-Control', 'no-store');
