@@ -33,6 +33,11 @@ const CONTENT_TYPES: Record<string, string> = {
   '.html': 'text/html',
   '.htm': 'text/html',
   '.txt': 'text/plain',
+  '.mp3': 'audio/mpeg',
+  '.wav': 'audio/wav',
+  '.m4a': 'audio/mp4',
+  '.ogg': 'audio/ogg',
+  '.flac': 'audio/flac',
 };
 
 /** Extensions accepted by the asset manager. */

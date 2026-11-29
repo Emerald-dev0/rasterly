@@ -38,6 +38,7 @@ export const motionProjectSchema = z.object({
     code: z.string().max(12_000_000),
     inputType: inputType.default('html'),
   }),
+  assetId: z.string().regex(/^[0-9a-fA-F-]{36}$/, 'Invalid asset id').optional(),
 });
 
 export type MotionProject = z.infer<typeof motionProjectSchema>;
@@ -47,3 +48,9 @@ export const motionFrameRequestSchema = motionProjectSchema.extend({
 });
 
 export type MotionFrameRequest = z.infer<typeof motionFrameRequestSchema>;
+
+export const motionVideoRequestSchema = motionProjectSchema.extend({
+  format: z.enum(['mp4', 'webm']).default('mp4'),
+});
+
+export type MotionVideoRequest = z.infer<typeof motionVideoRequestSchema>;

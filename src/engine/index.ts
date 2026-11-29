@@ -13,8 +13,10 @@ export { parseRenderConfig, renderConfigSchema, videoConfigSchema } from './vali
 export { renderToVideo } from './video.js';
 export {
   renderMotionFrame,
+  renderMotionVideo,
   motionProjectSchema,
   motionFrameRequestSchema,
+  motionVideoRequestSchema,
   evaluateFrame,
   buildRuntimeScript,
 } from './motion/index.js';
@@ -23,6 +25,9 @@ export type {
   MotionFrameRequest,
   MotionFrameResult,
   MotionFrameOptions,
+  MotionVideoOptions,
+  MotionVideoResult,
+  MotionVideoFormat,
   FrameMode,
 } from './motion/index.js';
 export type {

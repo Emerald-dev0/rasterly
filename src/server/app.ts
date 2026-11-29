@@ -7,8 +7,9 @@ import type { BrowserManager } from '../engine/browser.js';
 import { renderToImage } from '../engine/render.js';
 import { renderToVideo } from '../engine/video.js';
 import { parseRenderConfig, videoConfigSchema } from '../engine/validation.js';
-import { motionFrameRequestSchema } from '../engine/motion/schema.js';
+import { motionFrameRequestSchema, motionVideoRequestSchema } from '../engine/motion/schema.js';
 import { renderMotionFrame } from '../engine/motion/frame.js';
+import { renderMotionVideo } from '../engine/motion/video.js';
 import { RenderError } from '../engine/errors.js';
 import {
   createAssetBundle,
@@ -90,9 +91,10 @@ export interface CreateAppDeps {
   browserManager?: BrowserManager;
 }
 
-function assetKind(contentType: string): 'image' | 'font' | 'other' {
+function assetKind(contentType: string): 'image' | 'font' | 'audio' | 'other' {
   if (contentType.startsWith('image/')) return 'image';
   if (contentType.startsWith('font/')) return 'font';
+  if (contentType.startsWith('audio/')) return 'audio';
   return 'other';
 }
 
@@ -283,6 +285,32 @@ export function createApp(config: ServerConfig, deps: CreateAppDeps = {}) {
       const result = await renderMotionFrame(project, frame);
       res.setHeader('Content-Type', 'image/png');
       res.setHeader('X-Rasterly-Metadata', JSON.stringify({ frame: result.frame, time: result.time }));
+      res.setHeader('Cache-Control', 'no-store');
+      res.send(result.buffer);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.post('/api/motion/video', async (req, res, next) => {
+    const parsed = motionVideoRequestSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({
+        error: 'INVALID_INPUT',
+        message: 'Request validation failed',
+        issues: parsed.error.issues.map((i) => ({ path: i.path.join('.'), message: i.message })),
+      });
+    }
+    const { format, ...project } = parsed.data;
+    let assets;
+    if (project.assetId) {
+      assets = store.get(project.assetId);
+      if (!assets) return res.status(404).json({ error: 'INVALID_INPUT', message: 'Asset bundle not found or expired' });
+    }
+    try {
+      const result = await renderMotionVideo(project, { assets, format });
+      res.setHeader('Content-Type', result.mimeType);
+      res.setHeader('X-Rasterly-Metadata', JSON.stringify(result.metadata));
       res.setHeader('Cache-Control', 'no-store');
       res.send(result.buffer);
     } catch (error) {

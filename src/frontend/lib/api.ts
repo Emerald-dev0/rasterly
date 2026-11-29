@@ -60,6 +60,58 @@ export function makeFilename(format: string): string {
   return `rasterly-${stamp}.${ext}`;
 }
 
+export interface MotionProjectPayload {
+  width: number;
+  height: number;
+  fps: number;
+  duration: number;
+  lyrics: { start: number; end: number; text: string }[];
+  composition: { code: string; inputType: string };
+  audio?: { assetPath: string; offset: number; gain: number };
+  assetId?: string | null;
+}
+
+export async function motionFrame(project: MotionProjectPayload, frame: number): Promise<{ blob: Blob; time: number }> {
+  const res = await fetch('/api/motion/frame', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ...project, frame }),
+  });
+  if (!res.ok) throw new Error(await errorMessage(res));
+  const meta = JSON.parse(res.headers.get('X-Rasterly-Metadata') ?? '{}');
+  return { blob: await res.blob(), time: meta.time ?? frame / project.fps };
+}
+
+export function motionVideo(
+  project: MotionProjectPayload,
+  format: 'mp4' | 'webm',
+  onProgress?: (ratio: number) => void,
+): Promise<Blob> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', '/api/motion/video');
+    xhr.responseType = 'blob';
+    xhr.onprogress = (e) => {
+      if (e.lengthComputable && onProgress) onProgress(e.loaded / e.total);
+    };
+    xhr.onload = () => {
+      if (xhr.status >= 200 && xhr.status < 300) resolve(xhr.response as Blob);
+      else reject(new Error(`Render failed (${xhr.status})`));
+    };
+    xhr.onerror = () => reject(new Error('Network error during render'));
+    xhr.send(JSON.stringify({ ...project, format }));
+  });
+}
+
+async function errorMessage(res: Response): Promise<string> {
+  try {
+    const data = await res.json();
+    return data.message || `Request failed (${res.status})`;
+  } catch {
+    return `Request failed (${res.status})`;
+  }
+}
+
 /** Build the multipart body the UI sends. Field name = relative path. */
 export function buildAssetForm(input: AssetUploadInput): FormData {
   const form = new FormData();

@@ -5,6 +5,7 @@ import SettingsBar from './components/SettingsBar';
 import CodeEditor from './components/CodeEditor';
 import PreviewPanel from './components/PreviewPanel';
 import AssetPanel from './components/AssetPanel';
+import MotionPanel from './components/MotionPanel';
 import { STARTER_EXAMPLES } from './lib/examples';
 import { renderImage, downloadBlob, makeFilename, uploadAssets } from './lib/api';
 import type {
@@ -42,6 +43,7 @@ export default function App() {
   const [progress, setProgress] = useState(0);
   const [assetError, setAssetError] = useState<string | null>(null);
   const [assetsOpen, setAssetsOpen] = useState(false);
+  const [showMotion, setShowMotion] = useState(false);
   const [copied, setCopied] = useState<string | null>(null);
 
   const editorRef = useRef<EditorView | null>(null);
@@ -130,6 +132,27 @@ export default function App() {
 
   const missing = result?.metadata.missingAssets;
 
+  const handleMotionPreview = useCallback((blob: Blob, time: number, w: number, h: number) => {
+    setResult({
+      blob,
+      metadata: {
+        width: w,
+        height: h,
+        format: 'png',
+        scale: 1,
+        bytes: blob.size,
+        durationMs: Math.round(time * 1000),
+        fullPage: false,
+        transparent: false,
+      },
+    });
+    setError(null);
+  }, []);
+
+  const handleMotionVideo = useCallback((blob: Blob) => {
+    downloadBlob(blob, makeFilename('mp4'));
+  }, []);
+
   return (
     <div className="flex h-full flex-col">
       <Header />
@@ -158,9 +181,30 @@ export default function App() {
               >
                 Assets{assets.length > 0 ? ` (${assets.length})` : ''}
               </button>
+              <button
+                type="button"
+                className={`h-6 px-2 text-[11px] ${showMotion ? 'rounded bg-ink-700 text-ink-100' : 'btn-subtle'}`}
+                onClick={() => setShowMotion((v) => !v)}
+              >
+                Motion
+              </button>
             </div>
           </div>
           <div className="min-h-0 flex-1">
+            {showMotion && settings.inputType !== 'url' && (
+              <div className="max-h-[45%] overflow-auto">
+                <MotionPanel
+                  assets={assets}
+                  assetId={assetId}
+                  uploading={uploading}
+                  code={code}
+                  inputType={settings.inputType}
+                  onUpload={handleUpload}
+                  onPreview={handleMotionPreview}
+                  onVideo={handleMotionVideo}
+                />
+              </div>
+            )}
             {settings.inputType === 'url' ? (
               <div className="p-4">
                 <label className="label" htmlFor="url-input">

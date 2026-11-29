@@ -5,7 +5,7 @@ export interface AssetMeta {
   path: string;
   size: number;
   type: string;
-  kind: 'image' | 'font' | 'other';
+  kind: 'image' | 'font' | 'audio' | 'other';
 }
 
 export interface AssetUploadResult {

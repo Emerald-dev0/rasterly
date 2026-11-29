@@ -7,19 +7,28 @@ export type FrameMode = 'step' | 'seek';
  * CSS/Web Animations and pins their currentTime, then advances the page clock.
  * The same frame always evaluates to the same state.
  */
+export interface FrameAudio {
+  energy: number;
+  bass: number;
+  mid: number;
+  treble: number;
+  spectrum: ArrayLike<number>;
+}
+
 export async function evaluateFrame(
   page: Page,
   frame: number,
   fps: number,
   duration: number,
   mode: FrameMode = 'step',
+  audio?: FrameAudio,
 ): Promise<void> {
   const step = 1000 / fps;
   const time = frame / fps;
   await page.evaluate(
-    ({ time, frame, fps }) => {
+    ({ time, frame, fps, audio }) => {
       if (typeof window.__rasterlySetFrame === 'function') {
-        window.__rasterlySetFrame(frame, fps, time);
+        window.__rasterlySetFrame(frame, fps, time, audio ?? undefined);
       }
       for (const animation of document.getAnimations()) {
         try {
@@ -30,7 +39,7 @@ export async function evaluateFrame(
         }
       }
     },
-    { time, frame, fps },
+    { time, frame, fps, audio: audio ? { ...audio, spectrum: Array.from(audio.spectrum) } : undefined },
   );
   await page.clock.runFor(mode === 'seek' ? Math.round(time * 1000) : step);
   void duration;

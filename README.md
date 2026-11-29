@@ -221,6 +221,22 @@ npx tsx src/cli/index.ts anim.html --video --fps 30 --duration 3000 -o anim.mp4
 
 API: `POST /api/video` (same asset model as `/api/render`, plus `fps`, `durationMs`, `mode`). Requires `ffmpeg` on the host.
 
+## Rasterly Motion (code-first video)
+
+Deterministic, frame-based motion rendering for HTML/CSS/JS/React compositions, with audio and lyrics support.
+
+- **Runtime** — compositions get `window.RasterlyMotion` (`time, frame, fps, width, height, duration, audio, lyrics, timeline, onFrame`) and React hooks via `rasterly-motion` (`useMotion`, `useFrame`, `useAudio`, `useLyrics`).
+- **Deterministic frames** — `page.clock` + Web Animations `currentTime`; the same frame always yields identical bytes.
+- **Audio** — upload mp3/wav; per-frame RMS + 16-band Goertzel features are precomputed and exposed as `audio.energy/bass/mid/treble/spectrum`; audio is muxed into the MP4.
+- **Lyrics** — user-provided `start-end text` lines; `lyrics.activeLine` resolved from the timeline.
+- **Export** — frames stream into ffmpeg (no frame accumulation); progress + `AbortSignal` cancellation.
+
+API:
+- `POST /api/motion/frame` — `{ project, frame }` → PNG preview.
+- `POST /api/motion/video` — `{ project, format, assetId? }` → MP4/WebM.
+
+The Motion panel in the UI exposes audio, waveform, lyrics, frame preview and MP4 render.
+
 ## Architecture
 
 The rendering engine is fully decoupled from the frontend and lives in `src/engine`.

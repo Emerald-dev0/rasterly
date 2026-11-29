@@ -1,7 +1,11 @@
-export { motionProjectSchema, motionFrameRequestSchema } from './schema.js';
-export type { MotionProject, MotionFrameRequest } from './schema.js';
+export { motionProjectSchema, motionFrameRequestSchema, motionVideoRequestSchema } from './schema.js';
+export type { MotionProject, MotionFrameRequest, MotionVideoRequest } from './schema.js';
 export { buildRuntimeScript } from './runtime.js';
 export { evaluateFrame } from './evaluate.js';
 export type { FrameMode } from './evaluate.js';
 export { renderMotionFrame } from './frame.js';
 export type { MotionFrameResult, MotionFrameOptions } from './frame.js';
+export { renderMotionVideo } from './video.js';
+export type { MotionVideoOptions, MotionVideoResult, MotionVideoFormat } from './video.js';
+export { computeAudioFeatures, frameAudio } from './audio.js';
+export type { AudioFeatures } from './audio.js';

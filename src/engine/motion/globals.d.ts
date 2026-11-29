@@ -33,6 +33,11 @@ declare global {
       onFrame(cb: (snapshot: MotionSnapshot) => void): () => void;
       setFrame(frame: number, fps: number, time: number): void;
     };
-    __rasterlySetFrame?: (frame: number, fps: number, time: number) => void;
+    __rasterlySetFrame?: (
+      frame: number,
+      fps: number,
+      time: number,
+      audio?: { energy: number; bass: number; mid: number; treble: number; spectrum: ArrayLike<number> },
+    ) => void;
   }
 }

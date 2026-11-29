@@ -40,13 +40,21 @@ export function buildRuntimeScript(project: MotionProject): string {
   window.RasterlyMotion = {
     get snapshot() { return snap; },
     onFrame: function (cb) { listeners.add(cb); return function () { listeners.delete(cb); }; },
-    setFrame: function (frame, fps, time) {
+    setFrame: function (frame, fps, time, audio) {
       state.frame = frame; state.fps = fps; state.time = time;
+      if (audio) {
+        state.audio.currentTime = time;
+        state.audio.energy = audio.energy || 0;
+        state.audio.bass = audio.bass || 0;
+        state.audio.mid = audio.mid || 0;
+        state.audio.treble = audio.treble || 0;
+        if (audio.spectrum) state.audio.spectrum = audio.spectrum;
+      }
       updateLyrics();
       snap = build();
       listeners.forEach(function (cb) { try { cb(snap); } catch (e) {} });
     }
   };
-  window.__rasterlySetFrame = function (frame, fps, time) { window.RasterlyMotion.setFrame(frame, fps, time); };
+  window.__rasterlySetFrame = function (frame, fps, time, audio) { window.RasterlyMotion.setFrame(frame, fps, time, audio); };
 })();`;
 }
