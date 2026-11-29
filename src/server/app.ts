@@ -7,6 +7,8 @@ import type { BrowserManager } from '../engine/browser.js';
 import { renderToImage } from '../engine/render.js';
 import { renderToVideo } from '../engine/video.js';
 import { parseRenderConfig, videoConfigSchema } from '../engine/validation.js';
+import { motionFrameRequestSchema } from '../engine/motion/schema.js';
+import { renderMotionFrame } from '../engine/motion/frame.js';
 import { RenderError } from '../engine/errors.js';
 import {
   createAssetBundle,
@@ -260,6 +262,27 @@ export function createApp(config: ServerConfig, deps: CreateAppDeps = {}) {
       const result = await renderToVideo(parsed.data, { assets });
       res.setHeader('Content-Type', result.mimeType);
       res.setHeader('X-Rasterly-Metadata', JSON.stringify(result.metadata));
+      res.setHeader('Cache-Control', 'no-store');
+      res.send(result.buffer);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.post('/api/motion/frame', async (req, res, next) => {
+    const parsed = motionFrameRequestSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({
+        error: 'INVALID_INPUT',
+        message: 'Request validation failed',
+        issues: parsed.error.issues.map((i) => ({ path: i.path.join('.'), message: i.message })),
+      });
+    }
+    const { frame, ...project } = parsed.data;
+    try {
+      const result = await renderMotionFrame(project, frame);
+      res.setHeader('Content-Type', 'image/png');
+      res.setHeader('X-Rasterly-Metadata', JSON.stringify({ frame: result.frame, time: result.time }));
       res.setHeader('Cache-Control', 'no-store');
       res.send(result.buffer);
     } catch (error) {

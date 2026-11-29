@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { RenderError } from './errors.js';
 import { getBrowserManager } from './browser.js';
 import { preparePage } from './page.js';
+import { evaluateFrame } from './motion/evaluate.js';
 import { compileJsx } from './jsx-compiler.js';
 import { buildDocument } from './document-builder.js';
 import { normalizeConfig } from './render.js';
@@ -183,29 +184,8 @@ export async function renderToVideo(input: VideoConfig, options: VideoOptions = 
         assets: options.assets,
         installClock: true,
       });
-      await page.evaluate(() => {
-        for (const a of document.getAnimations()) {
-          try {
-            a.pause();
-            a.currentTime = 0;
-          } catch {
-            /* ignore */
-          }
-        }
-      });
-      const step = 1000 / fps;
       for (let i = 0; i < frames; i++) {
-        const t = i * step;
-        await page.evaluate((time) => {
-          for (const a of document.getAnimations()) {
-            try {
-              a.currentTime = time;
-            } catch {
-              /* ignore */
-            }
-          }
-        }, t);
-        await page.clock.runFor(step);
+        await evaluateFrame(page, i, fps, durationMs, 'step');
         const buf = await page.screenshot({ type: 'png' });
         await writeFile(join(frameDir, `f${String(i).padStart(5, '0')}.png`), buf);
       }

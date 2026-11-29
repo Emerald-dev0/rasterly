@@ -16,6 +16,8 @@ export interface PrepareOptions {
   assets?: AssetBundle;
   /** Install a deterministic clock before navigation (video frame stepping). */
   installClock?: boolean;
+  /** Script to run before any page script (motion runtime). */
+  initScript?: string;
 }
 
 function isBlockedLiteralHost(hostname: string): boolean {
@@ -30,6 +32,9 @@ export async function preparePage(context: BrowserContext, options: PrepareOptio
   const page = await context.newPage();
   if (options.installClock) {
     await page.clock.install();
+  }
+  if (options.initScript) {
+    await page.addInitScript({ content: options.initScript });
   }
   await page.setViewportSize({ width: options.width, height: options.height });
   const seenHosts = new Set<string>();

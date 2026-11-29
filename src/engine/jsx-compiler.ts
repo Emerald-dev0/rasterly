@@ -2,6 +2,7 @@ import { build, type Plugin } from 'esbuild';
 import { readFile } from 'node:fs/promises';
 import { resolve, dirname } from 'node:path';
 import { RenderError } from './errors.js';
+import { MOTION_BRIDGE_JS } from './motion/bridge.js';
 
 export interface CompileResult {
   /** IIFE bundle assigning the component to a global. */
@@ -250,6 +251,22 @@ export async function compileJsx(
   }
 
   const plugins: Plugin[] = [];
+
+  // React motion bridge: `import { useMotion } from 'rasterly-motion'`.
+  plugins.push({
+    name: 'rasterly-motion-bridge',
+    setup(builder) {
+      builder.onResolve({ filter: /^rasterly-motion$/ }, () => ({
+        path: 'rasterly-motion',
+        namespace: 'rasterly-motion',
+      }));
+      builder.onLoad({ filter: /.*/, namespace: 'rasterly-motion' }, () => ({
+        contents: MOTION_BRIDGE_JS,
+        loader: 'js',
+        resolveDir,
+      }));
+    },
+  });
 
   if (next) {
     plugins.push({
