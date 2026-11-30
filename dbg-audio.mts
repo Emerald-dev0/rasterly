@@ -1,0 +1,17 @@
+import { createApp } from './src/server/app.js';
+import { once } from 'node:events';
+const app = createApp({ port:0,host:'127.0.0.1',maxRequestBytes:'12mb',enableUrlCapture:false,urlAllowedHosts:[],urlBlockedHosts:[],renderTimeoutMs:30000,renderConcurrency:2 });
+const server = app.listen(0,'127.0.0.1'); await once(server,'listening');
+const port=(server.address() as any).port;
+const sr=8000,n=sr;const w=Buffer.alloc(44+n*2);
+w.write('RIFF',0);w.writeUInt32LE(36+n*2,4);w.write('WAVE',8);w.write('fmt ',12);w.writeUInt32LE(16,16);w.writeUInt16LE(1,20);w.writeUInt16LE(1,22);w.writeUInt32LE(sr,24);w.writeUInt32LE(sr*2,28);w.writeUInt16LE(2,32);w.writeUInt16LE(16,34);w.write('data',36);w.writeUInt32LE(n*2,40);
+for(let i=0;i<n;i++)w.writeInt16LE(Math.round(Math.sin(2*Math.PI*220*i/sr)*8000),44+i*2);
+const f=new FormData();f.append('audio/tone.wav',new Blob([w],{type:'audio/wav'}),'tone.wav');
+const up=await fetch(`http://127.0.0.1:${port}/api/assets`,{method:'POST',body:f});const {assetId}=await up.json();
+const clip={id:'c1',assetPath:'audio/tone.wav',start:0,offset:0,duration:1,trimStart:0,trimEnd:0,fadeIn:0,fadeOut:0,gain:1};
+const t1={id:'t1',name:'A',volume:1,pan:0,muted:false,solo:false,clips:[clip],effects:[],automation:[]};
+const t2={...t1,id:'t2',name:'B',pan:-0.5};
+const render=async(tracks:any[])=>{const r=await fetch(`http://127.0.0.1:${port}/api/audio/render`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({project:{version:1,sampleRate:48000,channels:2,master:{volume:1},tracks},format:'wav',assetId})});return Buffer.from(await r.arrayBuffer());};
+const a=await render([t1]);const b=await render([t1,t2]);
+console.log('single',a.length,'double',b.length,'equal',a.equals(b));
+server.close();

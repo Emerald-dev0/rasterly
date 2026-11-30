@@ -329,6 +329,45 @@ describe('server-side mix render (Chromium)', () => {
     const b = Buffer.from(await render());
     expect(createHash('sha256').update(a).digest('hex')).toBe(createHash('sha256').update(b).digest('hex'));
 
+    const mp3 = await fetch(`http://127.0.0.1:${port}/api/audio/render`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ project, format: 'mp3', assetId }),
+    });
+    expect(mp3.status).toBe(200);
+    expect(mp3.headers.get('content-type')).toBe('audio/mpeg');
+    const mp3Bytes = Buffer.from(await mp3.arrayBuffer());
+    expect(mp3Bytes.length).toBeGreaterThan(1000);
+    expect(mp3Bytes[0] === 0xff || mp3Bytes.toString('ascii', 0, 3) === 'ID3').toBe(true);
+
     await new Promise<void>((resolve) => server.close(() => resolve()));
+  });
+});
+
+describe('offline render wrapper (real audio)', () => {
+  it('renders non-silent, reproducible WAV bytes', async () => {
+    const { renderAudioInPage } = await import('../src/engine/audio/render-page.js');
+    const { createAssetBundle } = await import('../src/engine/assets.js');
+    const sr = 8000;
+    const n = sr;
+    const wav = Buffer.alloc(44 + n * 2);
+    wav.write('RIFF', 0); wav.writeUInt32LE(36 + n * 2, 4); wav.write('WAVE', 8);
+    wav.write('fmt ', 12); wav.writeUInt32LE(16, 16); wav.writeUInt16LE(1, 20); wav.writeUInt16LE(1, 22);
+    wav.writeUInt32LE(sr, 24); wav.writeUInt32LE(sr * 2, 28); wav.writeUInt16LE(2, 32); wav.writeUInt16LE(16, 34);
+    wav.write('data', 36); wav.writeUInt32LE(n * 2, 40);
+    for (let i = 0; i < n; i++) wav.writeInt16LE(Math.round(Math.sin((2 * Math.PI * 220 * i) / sr) * 8000), 44 + i * 2);
+    const assets = createAssetBundle([{ path: 'audio/tone.wav', bytes: wav }]);
+    const project = {
+      version: 1 as const, sampleRate: 48000, channels: 2, master: { volume: 1 },
+      tracks: [{ id: 't1', name: 'A', volume: 1, pan: 0, muted: false, solo: false,
+        clips: [{ id: 'c1', assetPath: 'audio/tone.wav', start: 0, offset: 0, duration: 1, trimStart: 0, trimEnd: 0, fadeIn: 0, fadeOut: 0, gain: 1 }],
+        effects: [], automation: [] }],
+    };
+    const a = await renderAudioInPage(project, assets);
+    const b = await renderAudioInPage(project, assets);
+    let peak = 0;
+    for (let i = 44; i + 1 < a.length; i += 2) peak = Math.max(peak, Math.abs(a.readInt16LE(i)));
+    expect(peak).toBeGreaterThan(0);
+    expect(createHash('sha256').update(a).digest('hex')).toBe(createHash('sha256').update(b).digest('hex'));
   });
 });
