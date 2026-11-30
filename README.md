@@ -237,9 +237,9 @@ API:
 
 The Motion panel in the UI exposes audio, waveform, lyrics, frame preview and MP4 render.
 
-## Audio Engine (A1 foundation)
+## Audio Engine
 
-Independent subsystem in `src/engine/audio/` (model, waveform, decode cache, transport). A1 provides the serializable project model (48 kHz stereo default), bounded decode caching, play/pause/seek transport, and waveform peaks; assets are served from the existing job-scoped store via `GET /api/assets/:assetId/file?path=…`. The Motion panel shows a compact transport + waveform. Non-destructive: source assets are never modified. Mixing/effects/offline export come in later phases.
+Independent subsystem in `src/engine/audio/` (model, edit, graph/effects, render, encode, analysis, MIDI, decode, transport). 48 kHz stereo default; non-destructive project model; multitrack graph with volume/pan/mute/solo, EQ/compressor/delay/reverb, automation and a master limiter; offline render via `OfflineAudioContext` (same graph as preview); WAV (in-repo) and MP3 (ffmpeg) export; MIDI parse + synth/drum scheduling; per-frame analysis matching the Motion `AudioFeatures` contract. Assets are served from the existing job-scoped store via `GET /api/assets/:assetId/file`; `POST /api/audio/render` renders a mix (WAV/MP3). The Motion panel includes a compact transport, waveform and “Export mix”. Motion is untouched.
 
 ## Architecture
 

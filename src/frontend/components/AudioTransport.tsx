@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { createTransport, loadAudioBuffer, waveformPeaks } from '../lib/audio';
+import { createTransport, loadAudioBuffer, waveformPeaks, renderAudioMix } from '../lib/audio';
+import { downloadBlob, makeFilename } from '../lib/api';
 import type { Transport } from '../../engine/audio/playback.js';
 
 interface Props {
@@ -21,6 +22,7 @@ export default function AudioTransport({ assetId, assetPath }: Props) {
   const [playing, setPlaying] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [exporting, setExporting] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -84,6 +86,24 @@ export default function AudioTransport({ assetId, assetPath }: Props) {
       </div>
       <canvas ref={canvas} width={600} height={56} className="h-14 w-full rounded bg-ink-950" />
       <div className="mt-1 flex items-center gap-2">
+        <button
+          type="button"
+          className="btn-ghost h-7 px-2 text-[11px]"
+          disabled={exporting || !duration}
+          onClick={async () => {
+            setExporting(true);
+            try {
+              const blob = await renderAudioMix(assetId, assetPath, duration, 'wav');
+              downloadBlob(blob, makeFilename('wav'));
+            } catch (e) {
+              setError(e instanceof Error ? e.message : String(e));
+            } finally {
+              setExporting(false);
+            }
+          }}
+        >
+          {exporting ? 'Rendering…' : 'Export mix'}
+        </button>
         <button type="button" className="btn-ghost h-7 w-8 p-0" onClick={toggle} disabled={loading || !duration}>
           {playing ? (
             <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" /><rect x="14" y="5" width="4" height="14" /></svg>

@@ -5,6 +5,7 @@ export {
   audioEffectSchema,
   automationPointSchema,
   createAudioProject,
+  audioRenderRequestSchema,
 } from './model.js';
 export type {
   AudioProject,
@@ -19,3 +20,14 @@ export { DecodeCache, AudioDecodeError } from './decode.js';
 export type { AudioBufferLike, DecodeContext } from './decode.js';
 export { Transport } from './playback.js';
 export type { PlaybackContext, AudioSourceNodeLike } from './playback.js';
+export { trimClip, moveClip, duplicateClip, setFades, splitClip, crossfade, clipEnd, nextId } from './edit.js';
+export { buildGraph, applyEffect, projectDuration } from './graph.js';
+export type { AssetResolver, GraphHandle } from './graph.js';
+export { renderProject } from './render.js';
+export type { RenderAudioOptions, RenderedAudioBuffer } from './render.js';
+export { encodeWav, encodeWavBytes } from './encode.js';
+export type { PcmSource } from './encode.js';
+export { analyzePcm } from './analysis.js';
+export type { AudioFeatures } from './analysis.js';
+export { parseMidi, scheduleMidi } from './midi.js';
+export type { MidiNote, MidiData } from './midi.js';

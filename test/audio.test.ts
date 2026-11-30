@@ -10,6 +10,13 @@ import {
   type AudioBufferLike,
   type DecodeContext,
   type PlaybackContext,
+  splitClip,
+  moveClip,
+  duplicateClip,
+  setFades,
+  encodeWavBytes,
+  analyzePcm,
+  parseMidi,
 } from '../src/engine/index.js';
 
 function fakeBuffer(duration = 10, channels = 1, length = 480000): AudioBufferLike {
@@ -195,6 +202,118 @@ describe('asset file serving + real decode (Chromium)', () => {
     }, bytes.toString('base64'));
     expect(duration).toBeCloseTo(1, 1);
     await browser.close();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  });
+});
+describe('non-destructive edit ops', () => {
+  const clip = {
+    id: 'c1', assetPath: 'a.wav', start: 2, offset: 0, duration: 4,
+    trimStart: 0, trimEnd: 0, fadeIn: 0, fadeOut: 0, gain: 1,
+  };
+  it('splits a clip into two with adjusted trims', () => {
+    const [a, b] = splitClip(clip, 4);
+    expect(a.duration).toBeCloseTo(2);
+    expect(b.start).toBeCloseTo(4);
+    expect(b.trimStart).toBeCloseTo(2);
+    expect(a.id).not.toBe(b.id);
+  });
+  it('moves, duplicates and fades without mutating the original', () => {
+    const moved = moveClip(clip, 10);
+    const dup = duplicateClip(clip, 20);
+    const faded = setFades(clip, 0.5, 0.5);
+    expect(clip.start).toBe(2);
+    expect(clip.fadeIn).toBe(0);
+    expect(moved.start).toBe(10);
+    expect(dup.id).not.toBe(clip.id);
+    expect(faded.fadeIn).toBe(0.5);
+  });
+});
+
+describe('wav encoding', () => {
+  it('writes a valid 16-bit PCM header', () => {
+    const data = new Float32Array([0, 0.5, -0.5, 1]);
+    const wav = encodeWavBytes({ numberOfChannels: 1, sampleRate: 8000, length: 4, getChannelData: () => data });
+    const view = new DataView(wav.buffer);
+    expect(String.fromCharCode(wav[0], wav[1], wav[2], wav[3])).toBe('RIFF');
+    expect(view.getUint16(22, true)).toBe(1);
+    expect(view.getUint32(24, true)).toBe(8000);
+    expect(view.getUint32(40, true)).toBe(8);
+  });
+});
+
+describe('analysis', () => {
+  it('produces per-frame features for a sine', () => {
+    const sr = 8000;
+    const data = new Float32Array(sr);
+    for (let i = 0; i < sr; i++) data[i] = Math.sin((2 * Math.PI * 220 * i) / sr) * 0.5;
+    const features = analyzePcm({ numberOfChannels: 1, sampleRate: sr, length: sr, getChannelData: () => data }, 10, 1);
+    expect(features.frames).toBe(10);
+    expect(features.energy[0]).toBeGreaterThan(0.1);
+    expect(features.spectrum.length).toBe(10 * 16);
+  });
+});
+
+describe('midi', () => {
+  it('parses a single note and tempo', () => {
+    const events = Buffer.from([
+      0x00, 0xff, 0x51, 0x03, 0x07, 0xa1, 0x20, // tempo 500000
+      0x00, 0x90, 0x3c, 0x64,
+      0x83, 0x60, 0x80, 0x3c, 0x40, // delta 480
+      0x00, 0xff, 0x2f, 0x00,
+    ]);
+    const track = Buffer.alloc(8 + events.length);
+    track.write('MTrk', 0);
+    track.writeUInt32BE(events.length, 4);
+    events.copy(track, 8);
+    const header = Buffer.alloc(14);
+    header.write('MThd', 0);
+    header.writeUInt32BE(6, 4);
+    header.writeUInt16BE(0, 8);
+    header.writeUInt16BE(1, 10);
+    header.writeUInt16BE(480, 12);
+    const bytes = Buffer.concat([header, track]);
+    const midi = parseMidi(new Uint8Array(bytes));
+    expect(midi.notes).toHaveLength(1);
+    expect(midi.notes[0].note).toBe(60);
+    expect(midi.notes[0].duration).toBeCloseTo(0.5, 1);
+  });
+});
+
+describe('server-side mix render (Chromium)', () => {
+  it('renders a project to WAV', async () => {
+    const { createApp } = await import('../src/server/app.js');
+    const app = createApp({
+      port: 0, host: '127.0.0.1', maxRequestBytes: '12mb', enableUrlCapture: false,
+      urlAllowedHosts: [], urlBlockedHosts: [], renderTimeoutMs: 30000, renderConcurrency: 2,
+    });
+    const server = app.listen(0, '127.0.0.1');
+    await once(server, 'listening');
+    const port = (server.address() as { port: number }).port;
+    const sr = 8000, n = sr;
+    const wav = Buffer.alloc(44 + n * 2);
+    wav.write('RIFF', 0); wav.writeUInt32LE(36 + n * 2, 4); wav.write('WAVE', 8);
+    wav.write('fmt ', 12); wav.writeUInt32LE(16, 16); wav.writeUInt16LE(1, 20); wav.writeUInt16LE(1, 22);
+    wav.writeUInt32LE(sr, 24); wav.writeUInt32LE(sr * 2, 28); wav.writeUInt16LE(2, 32); wav.writeUInt16LE(16, 34);
+    wav.write('data', 36); wav.writeUInt32LE(n * 2, 40);
+    const form = new FormData();
+    form.append('audio/tone.wav', new Blob([new Uint8Array(wav)], { type: 'audio/wav' }), 'tone.wav');
+    const up = await fetch(`http://127.0.0.1:${port}/api/assets`, { method: 'POST', body: form });
+    const { assetId } = (await up.json()) as { assetId: string };
+    const project = {
+      version: 1, sampleRate: 48000, channels: 2, master: { volume: 1 },
+      tracks: [{ id: 't1', name: 'Mix', volume: 1, pan: 0, muted: false, solo: false,
+        clips: [{ id: 'c1', assetPath: 'audio/tone.wav', start: 0, offset: 0, duration: 1, trimStart: 0, trimEnd: 0, fadeIn: 0, fadeOut: 0, gain: 1 }],
+        effects: [], automation: [] }],
+    };
+    const res = await fetch(`http://127.0.0.1:${port}/api/audio/render`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ project, format: 'wav', assetId }),
+    });
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-type')).toBe('audio/wav');
+    const out = Buffer.from(await res.arrayBuffer());
+    expect(out.toString('ascii', 0, 4)).toBe('RIFF');
+    expect(out.length).toBeGreaterThan(44);
     await new Promise<void>((resolve) => server.close(() => resolve()));
   });
 });

@@ -11,6 +11,12 @@ import { motionFrameRequestSchema, motionVideoRequestSchema } from '../engine/mo
 import { renderMotionFrame } from '../engine/motion/frame.js';
 import { renderMotionVideo } from '../engine/motion/video.js';
 import { findAsset } from '../engine/assets.js';
+import { audioRenderRequestSchema } from '../engine/audio/model.js';
+import { renderAudioInPage } from '../engine/audio/render-page.js';
+import { encodeMp3 } from '../engine/audio/encode-node.js';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { RenderError } from '../engine/errors.js';
 import {
   createAssetBundle,
@@ -330,6 +336,47 @@ export function createApp(config: ServerConfig, deps: CreateAppDeps = {}) {
       res.setHeader('X-Rasterly-Metadata', JSON.stringify(result.metadata));
       res.setHeader('Cache-Control', 'no-store');
       res.send(result.buffer);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.post('/api/audio/render', async (req, res, next) => {
+    const parsed = audioRenderRequestSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({
+        error: 'INVALID_INPUT',
+        message: 'Request validation failed',
+        issues: parsed.error.issues.map((i) => ({ path: i.path.join('.'), message: i.message })),
+      });
+    }
+    const { project, format, duration } = parsed.data;
+    let assets;
+    if (parsed.data.assetId) {
+      assets = store.get(parsed.data.assetId);
+      if (!assets) return res.status(404).json({ error: 'INVALID_INPUT', message: 'Asset bundle not found or expired' });
+    }
+    if (!assets || assets.files.length === 0) {
+      return res.status(400).json({ error: 'INVALID_INPUT', message: 'No assets supplied' });
+    }
+    try {
+      const wav = await renderAudioInPage(project, assets, duration);
+      if (format === 'wav') {
+        res.setHeader('Content-Type', 'audio/wav');
+        res.setHeader('Cache-Control', 'no-store');
+        return res.send(wav);
+      }
+      const dir = await mkdtemp(join(tmpdir(), 'rasterly-mp3-'));
+      try {
+        const out = join(dir, 'out.mp3');
+        await encodeMp3(wav, out);
+        const buffer = await readFile(out);
+        res.setHeader('Content-Type', 'audio/mpeg');
+        res.setHeader('Cache-Control', 'no-store');
+        res.send(buffer);
+      } finally {
+        await rm(dir, { recursive: true, force: true }).catch(() => undefined);
+      }
     } catch (error) {
       next(error);
     }

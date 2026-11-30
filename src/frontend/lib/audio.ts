@@ -38,3 +38,59 @@ export function disposeAudioContext(): void {
     sharedContext = null;
   }
 }
+
+export async function renderAudioMix(
+  assetId: string,
+  assetPath: string,
+  duration: number,
+  format: 'wav' | 'mp3' = 'wav',
+): Promise<Blob> {
+  const project = {
+    version: 1,
+    sampleRate: 48000,
+    channels: 2,
+    master: { volume: 1 },
+    tracks: [
+      {
+        id: 'track_1',
+        name: 'Mix',
+        volume: 1,
+        pan: 0,
+        muted: false,
+        solo: false,
+        clips: [
+          {
+            id: 'clip_1',
+            assetPath,
+            start: 0,
+            offset: 0,
+            duration,
+            trimStart: 0,
+            trimEnd: 0,
+            fadeIn: 0,
+            fadeOut: 0,
+            gain: 1,
+          },
+        ],
+        effects: [],
+        automation: [],
+      },
+    ],
+  };
+  const res = await fetch('/api/audio/render', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ project, format, assetId }),
+  });
+  if (!res.ok) {
+    let message = `Render failed (${res.status})`;
+    try {
+      const data = await res.json();
+      message = data.message || message;
+    } catch {
+      /* ignore */
+    }
+    throw new Error(message);
+  }
+  return res.blob();
+}

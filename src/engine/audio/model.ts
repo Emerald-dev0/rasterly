@@ -45,6 +45,13 @@ export const audioProjectSchema = z.object({
   tracks: z.array(audioTrackSchema).max(64).default([]),
 });
 
+export const audioRenderRequestSchema = z.object({
+  project: audioProjectSchema,
+  format: z.enum(['wav', 'mp3']).default('wav'),
+  duration: z.number().min(0.05).max(120).optional(),
+  assetId: z.string().regex(/^[0-9a-fA-F-]{36}$/, 'Invalid asset id').optional(),
+});
+
 export type AudioProject = z.infer<typeof audioProjectSchema>;
 export type AudioTrack = z.infer<typeof audioTrackSchema>;
 export type AudioClip = z.infer<typeof audioClipSchema>;
