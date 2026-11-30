@@ -314,6 +314,21 @@ describe('server-side mix render (Chromium)', () => {
     const out = Buffer.from(await res.arrayBuffer());
     expect(out.toString('ascii', 0, 4)).toBe('RIFF');
     expect(out.length).toBeGreaterThan(44);
+
+    const projectWithFx = {
+      ...project,
+      tracks: [{ ...project.tracks[0], effects: [{ type: 'reverb', wet: 0.2, params: {} }] }],
+    };
+    const render = () =>
+      fetch(`http://127.0.0.1:${port}/api/audio/render`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ project: projectWithFx, format: 'wav', assetId }),
+      }).then((r) => r.arrayBuffer());
+    const a = Buffer.from(await render());
+    const b = Buffer.from(await render());
+    expect(createHash('sha256').update(a).digest('hex')).toBe(createHash('sha256').update(b).digest('hex'));
+
     await new Promise<void>((resolve) => server.close(() => resolve()));
   });
 });

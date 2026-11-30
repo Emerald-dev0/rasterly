@@ -5,14 +5,26 @@ export type AssetResolver = (path: string) => AudioBufferLike | undefined;
 
 type EffectApplier = (ctx: BaseAudioContext, effect: AudioEffect, input: AudioNode, output: AudioNode) => void;
 
+function mulberry32(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
 function makeImpulse(ctx: BaseAudioContext, seconds = 2, decay = 2.5): AudioBuffer {
   const rate = ctx.sampleRate;
   const length = Math.max(1, Math.floor(rate * seconds));
   const impulse = ctx.createBuffer(2, length, rate);
+  const random = mulberry32(0x9e3779b9);
   for (let c = 0; c < 2; c++) {
     const data = impulse.getChannelData(c);
     for (let i = 0; i < length; i++) {
-      data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / length, decay);
+      data[i] = (random() * 2 - 1) * Math.pow(1 - i / length, decay);
     }
   }
   return impulse;
